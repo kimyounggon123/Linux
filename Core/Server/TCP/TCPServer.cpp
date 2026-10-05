@@ -157,20 +157,17 @@ void TCPServer::SessionReader::DeleteSession(TCPSession* session)
     services.sessionManager->PendDelete(session);
 }
 
-Packet* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
+NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
 {
-    Packet* pk = nullptr;
-    pk = services.pkPool->Acquire();
-    if (pk == nullptr) 
-    {
-        LogTool::Log("Reader Work", "packet is null");
-        return nullptr;
-    }
+    NetworkTask* task = services.taskPool->Acquire();
+    if (task == nullptr) return nullptr;
+
     // 현재 버퍼에 남아있는 데이터의 총 크기 계산
     // 2. 역직렬화 시도
-    pk->ClearBuffer();
+    Packet& pk = task->pk;
+    pk.ClearBuffer();
     int rcvLen = buffer.GetCurrDataSize();
-    ERROR_CODE code = pk->Deserialize(buffer.GetReadPtr(), rcvLen);
+    ERROR_CODE code = pk.Deserialize(buffer.GetReadPtr(), rcvLen);
         
     // 3. 역직렬화 실패 처리
     if (code != ERROR_CODE::SUCCESS) // 또는 !code (SUCCESS가 0인 경우)
@@ -181,8 +178,6 @@ Packet* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
             std::cout << "NEED_EXTRA_DATA" << std::endl;
             // 데이터가 더 필요하므로, 남은 데이터를 버퍼 앞쪽으로 당기고 다음 recv를 기다림
             buffer.MoveDataFront();
-            services.pkPool->Release(pk);
-            return nullptr;
         }
 
         else
@@ -190,24 +185,21 @@ Packet* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
             std::cout << "ERROR: " << static_cast<uint32_t>(code) <<  std::endl;
             // 그 외의 치명적인 에러 (패킷 변조, 잘못된 헤더 등) -> 세션 종료 등의 처리 필요
             // Logger::Log("Invalid Packet Error");
-            pk->CLEAR_PACKET();
             buffer.Clear();
-            return nullptr;
         }
-        
-            // 사용하지 못한 패킷은 다시 풀에 반납 후 루프 탈출 (무한 루프 방지)
-            //session->processPool.Push(std::move(pk));
-            //break; 
+
+        services.taskPool->Release(task);
+        return nullptr;
     }
 
     else
     {
         // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
         //std::cout << "Success!" << std::endl;
-        int PK_LENGTH = pk->GetSerializedSize();
+        int PK_LENGTH = pk.GetSerializedSize();
         buffer.OnRead(PK_LENGTH);
     }
-    return pk;
+    return task;
 }
 
 bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
@@ -215,141 +207,130 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
     if (session == nullptr) return false;
     
     RecvBuffer& buffer = session->GetRecvBuffer();
-    Packet* pk = nullptr;
+    NetworkTask* task = nullptr;
     while (!buffer.IsEmpty())
     {
-        pk = MakePacketFromBuffer(buffer);
-        if (pk == nullptr) return false;
+        task = MakePacketFromBuffer(buffer);
+        if (task == nullptr) return false;
 
-        NetworkTask* element = services.taskPool->Acquire();
-        if (element == nullptr) continue;
-
-        element->StartTask(ElementStage::Send, session, pk);
-        services.processPipePool->Push(session->GetID(), element); 
+        task->StartTask(ElementStage::Send, session);
+        services.processPipePool->Push(session->GetID(), task); 
         session->UpdateHeartbeat();
     }  
     return true;
 }
 
-int TCPServer::SessionWriter::maxSendCount = 60;
-
 void TCPServer::SessionWriter::Work() 
 {
     while (isRunning)
     {
-        SendNetworkTask();
-        Broadcast();
-        ThreadUtil::SleepMs(10);
+        if (!services.sendPipePool->PopChunk(shardID, taskList, MAX_SEND_COUNT)) 
+        {
+            return;
+        }
+        // 패킷 꺼내오기
+        for (auto it = taskList.begin(); it != taskList.end();)
+        {
+            NetworkTask* task = *it;
+            TCPSession* session = dynamic_cast<TCPSession*>(task->session);
+            Packet& pk = task->pk;
+            SendBuffer& buffer = session->GetSendBuffer();
+            if (session == nullptr) 
+            {
+                it = taskList.erase(it); // 안전하게 지우고 다음 반복자 획득
+                continue;
+            }
+
+            bool expected = false;
+            if (buffer.IsSending().compare_exchange_strong(expected, true, std::memory_order_acquire)) 
+            {
+                // [성공] 내가 전송 권한을 얻었으므로 버퍼에 쓰고 발송!
+                if (pk.Serialize(buffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
+                //std::cout << "send return: " << buffer.Size() << std::endl;
+
+                int retval = write(session->GetSocket(), buffer.GetBufferToSend(), buffer.Size());
+                if (retval > 0)
+                {
+                    if (static_cast<size_t>(retval) == buffer.Size())
+                    {
+                        buffer.IsSending().store(false, std::memory_order_release);
+                        buffer.Clear();
+                    }
+                    else
+                    {
+                        buffer.PushFrontRange(retval);
+                    }
+                }
+                //std::cout << "send return: " << retval << std::endl;
+                task->RecordSendTime();
+
+                //element.ShowTimeStamp(false); 
+                services.taskPool->Release(task);
+                it++;
+
+            } 
+            else 
+            {
+                // [실패] 이 세션은 지금 전송 중임. 
+                // 패킷을 그대로 다시 라우터로 돌려보내서 다음 루프 때 처리하게 만듦!
+                services.sendPipePool->Push(shardID, task);
+                it = taskList.erase(it);
+            }
+        }
+        taskList.clear(); // 기존 pkList는 반드시 비우기.
     }
 }
 
-void TCPServer::SessionWriter::SendNetworkTask()
+void TCPServer::Broadcaster::Work()
 {
-    if (!services.sendPipePool->PopChunk(shardID, elementList)) 
+    while (isRunning)
     {
-        return;
-    }
-    // 패킷 꺼내오기
-    for (auto it = elementList.begin(); it != elementList.end();)
-    {
-        NetworkTask* element = *it;
-        TCPSession* session = dynamic_cast<TCPSession*>(element->session);
-        Packet* pk = element->pk;
-        SendBuffer& buffer = session->GetSendBuffer();
-        if (session == nullptr || pk == nullptr) 
+        if (!services.broadcastPipePool->PopChunk(shardID, broadcastList, MAX_SEND_COUNT)) 
         {
-            it = elementList.erase(it); // 안전하게 지우고 다음 반복자 획득
-            continue;
-        }
+            return;
+        }    
 
-        bool expected = false;
-        if (buffer.IsSending().compare_exchange_strong(expected, true, std::memory_order_acquire)) 
+
+        BasicSession* base = nullptr;
+        TCPSession* tcpSession = nullptr;
+        for (auto* broadcastTask : broadcastList)
         {
-            // [성공] 내가 전송 권한을 얻었으므로 버퍼에 쓰고 발송!
-            if (pk->Serialize(buffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
-            //std::cout << "send return: " << buffer.Size() << std::endl;
+            if (broadcastTask == nullptr) continue;
 
-            int retval = write(session->GetSocket(), buffer.GetBufferToSend(), buffer.Size());
-            if (retval > 0)
+            // serialize
+            Packet& pk = broadcastTask->pk;
+            if (pk.Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
+
+            // 리스트에 있는 세션들에게 전송
+            for (uint32_t sessionID : broadcastTask->sessionIDList)
             {
-                if (static_cast<size_t>(retval) == buffer.Size())
+                base = services.sessionManager->FindSession(sessionID);
+                if (base == nullptr || base->GetProtocolType() != ProtocolType::TCP) continue;
+                auto* session = static_cast<TCPSession*>(base);
+
+                session->RefThis();
+                int retval = write(session->GetSocket(), broadcastBuffer.GetBufferToSend(), broadcastBuffer.Size());
+                if (retval < 0)
                 {
-                    buffer.IsSending().store(false, std::memory_order_release);
-                    buffer.Clear();
+                    if (errno == EAGAIN || errno == EWOULDBLOCK)
+                    {
+                        // 재시도 대상
+                    }
+                    else if (errno == EINTR)
+                    {
+                        // 다시 시도 가능
+                    }
                 }
-                else
-                {
-                    buffer.PushFrontRange(retval);
-                }
+                session->ReleaseThisRef();
             }
-            //std::cout << "send return: " << retval << std::endl;
-            element->RecordSendTime();
 
-            //element.ShowTimeStamp(false);
-            services.pkPool->Release(pk); 
-            services.taskPool->Release(element);
-            it++;
-
-        } 
-        else 
-        {
-            // [실패] 이 세션은 지금 전송 중임. 
-            // 패킷을 그대로 다시 라우터로 돌려보내서 다음 루프 때 처리하게 만듦!
-            services.sendPipePool->Push(shardID, element);
-            it = elementList.erase(it);
-        }
-    }
-    elementList.clear(); // 기존 pkList는 반드시 비우기.
-}
-void TCPServer::SessionWriter::Broadcast()
-{
-    if (!services.broadcastPipePool->PopChunk(shardID, broadcastList)) 
-    {
-        return;
-    }    
-
-    Packet* pk = nullptr;
-    BasicSession* base = nullptr;
-    TCPSession* tcpSession = nullptr;
-    for (auto* broadcastTask : broadcastList)
-    {
-        if (broadcastTask == nullptr) continue;
-
-        // serialize
-        pk = broadcastTask->pk;
-        if (pk == nullptr) continue;
-        if (pk->Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
-
-        // 리스트에 있는 세션들에게 전송
-        for (uint32_t sessionID : broadcastTask->sessionIDList)
-        {
-            base = services.sessionManager->FindSession(sessionID);
-            if (base == nullptr || base->GetProtocolType() != ProtocolType::TCP) continue;
-            auto* session = static_cast<TCPSession*>(base);
-
-            session->RefThis();
-            int retval = write(session->GetSocket(), broadcastBuffer.GetBufferToSend(), broadcastBuffer.Size());
-            if (retval < 0)
-            {
-                if (errno == EAGAIN || errno == EWOULDBLOCK)
-                {
-                    // 재시도 대상
-                }
-                else if (errno == EINTR)
-                {
-                    // 다시 시도 가능
-                }
-            }
-            session->ReleaseThisRef();
+            // task 정리.
+            services.broadPool->Release(broadcastTask);
+            broadcastBuffer.Clear();
         }
 
-        // task 정리.
-        services.pkPool->Release(pk);
-        services.broadPool->Release(broadcastTask);
-        broadcastBuffer.Clear();
+        broadcastList.clear();
     }
-
-    broadcastList.clear();
 }
 
 
@@ -359,6 +340,7 @@ bool TCPServer::MakeSessionWorkers()
 
     std::unique_ptr<SessionReader> reader = nullptr;
     std::unique_ptr<SessionWriter> writer = nullptr;
+    std::unique_ptr<Broadcaster> broadcaster = nullptr;
     try
     {
         uint32_t shardID = 0;
@@ -388,10 +370,23 @@ bool TCPServer::MakeSessionWorkers()
                 //sleep(1);
             }
 
+
+            broadcaster = std::make_unique<Broadcaster>(shardID, epoll_pointer, services); 
+            if (broadcaster == nullptr || broadcaster->Initialize() == false) 
+            {
+                throw false;
+            }
+            else 
+            {
+                //std::cout << "Writer " << i << " is Ready" << std::endl;    
+                //sleep(1);
+            }
+
             //aoiWorker = std::make_unique<AOIEventWorker>(gameElement, shardID);
             //std::cout << "Push " << i << " Start" << std::endl;  
             recverPool.AddElement(std::move(reader));
             senderPool.AddElement(std::move(writer));
+            broadcastPool.AddElement(std::move(broadcaster));
             //std::cout << "Push " << i << " is Ready" << std::endl; 
             shardID++;
         }

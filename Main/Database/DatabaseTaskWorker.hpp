@@ -5,7 +5,7 @@
 #include "../../Core/Server/NetworkTask.hpp"
 #include "DatabaseDispatcher.hpp"
 
-class DatabaseTaskWorker : public NetworkTaskProcessWorker<DatabaseDispatcher, DatabaseUtils>
+class DatabaseTaskWorker : public NetworkTaskProcessWorker<DatabaseUtils>
 {
 public:
     DatabaseTaskWorker(const CoreServices& services,

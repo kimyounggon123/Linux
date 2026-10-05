@@ -94,22 +94,22 @@ void UDPServer::SessionReader::DeleteSession(UDPSession* session)
     else std::cout << "Delete Fail" << std::endl;
     core.sessionManager->PendDelete(session);
 }
-Packet* UDPServer::SessionReader::MakePacketFromBuffer()
+NetworkTask* UDPServer::SessionReader::MakePacketFromBuffer()
 {
     if (buffer.IsEmpty()) 
     {
         return nullptr;
     }
-    Packet* pk  = nullptr;
-    pk = core.pkPool->Acquire();
-    if (pk == nullptr) 
+    NetworkTask* task = core.taskPool->Acquire();
+    if (task == nullptr) 
     {
         return nullptr;
     }
-
-    pk->ClearBuffer();
+    
+    Packet& pk = task->pk;
+    pk.ClearBuffer();
     int rcvLen = buffer.GetCurrDataSize();
-    ERROR_CODE code = pk->Deserialize(buffer.GetReadPtr(), rcvLen);
+    ERROR_CODE code = pk.Deserialize(buffer.GetReadPtr(), rcvLen);
     
     if (code != ERROR_CODE::SUCCESS) // 또는 !code (SUCCESS가 0인 경우)
     {
@@ -118,28 +118,25 @@ Packet* UDPServer::SessionReader::MakePacketFromBuffer()
         {
             std::cout << "NEED_EXTRA_DATA" << std::endl;
             buffer.MoveDataFront();
-            core.pkPool->Release(pk);
-            return nullptr;
         }
-
         else
         {
             std::cout << "ERROR: " << static_cast<uint32_t>(code) <<  std::endl;
             // 그 외의 치명적인 에러 (패킷 변조, 잘못된 헤더 등) -> 세션 종료 등의 처리 필요
             // Logger::Log("Invalid Packet Error");
-            pk->CLEAR_PACKET();
-            return nullptr;
         }
+        core.taskPool->Release(task);
+        return nullptr;
     }
 
     else
     {
         // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
         //std::cout << "Success!" << std::endl;
-        int PK_LENGTH = pk->GetSerializedSize();
+        int PK_LENGTH = pk.GetSerializedSize();
         buffer.OnRead(PK_LENGTH);
     }
-    return pk;
+    return task;
 }
 bool UDPServer::SessionReader::DeserializeBuffer(UDPSession* session)
 {
@@ -149,108 +146,46 @@ bool UDPServer::SessionReader::DeserializeBuffer(UDPSession* session)
         return false;
     }
 
-    Packet* pk = nullptr;
+    NetworkTask* task = nullptr;
     while (!buffer.IsEmpty())
     {
-        pk = MakePacketFromBuffer();
-        if (pk == nullptr) return false;
+        task = MakePacketFromBuffer();
+        if (task == nullptr) return false;
         // 5. Process pool에게 넘김
 
-        NetworkTask* element = core.taskPool->Acquire();
-        if (element == nullptr) continue;
-
-        element->StartTask(ElementStage::Send, session, pk);
-        core.processPipePool->Push(session->GetID(), element); 
+        task->StartTask(ElementStage::Send, session);
+        core.processPipePool->Push(session->GetID(), task); 
         session->UpdateHeartbeat();
     }
 
     return true;
 }
 
-int UDPServer::SessionWriter::maxSendCount = 60;
-socklen_t UDPServer::SessionWriter::clientAddrLen = sizeof(sockaddr_in); 
 
 void UDPServer::SessionWriter::Work() 
 {
     while (isRunning)
     {
-        SendNetworkTask();   
-        Broadcast();
-        ThreadUtil::SleepMs(100);
-    }
-}
-
-
-void UDPServer::SessionWriter::SendNetworkTask()
-{
-    if (!core.sendPipePool->PopChunk(shardID, elementList)) 
-    {
-        return;
-    }
-
-    for (auto it = elementList.begin(); it != elementList.end(); it++)
-    {
-        NetworkTask* task = *it;
-        UDPSession* session = dynamic_cast<UDPSession*>(task->session);
-        Packet* pk = task->pk;
-        
-        if (session == nullptr || pk == nullptr) 
+        if (!core.sendPipePool->PopChunk(shardID, taskList)) 
         {
-            it = elementList.erase(it); // 안전하게 지우고 다음 반복자 획득
-            continue;
+            return;
         }
 
-        if (!task->pk->Serialize(buffer.GetVector())) continue;
-        int retval = sendto(sock, buffer.GetBufferToSend(), buffer.Size(), 0, 
-            (struct sockaddr*)&task->session->GetAddr(), clientAddrLen);
-        if (retval < 0)
+        for (auto it = taskList.begin(); it != taskList.end(); it++)
         {
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            NetworkTask* task = *it;
+            UDPSession* session = dynamic_cast<UDPSession*>(task->session);
+            Packet& pk = task->pk;
+            
+            if (session == nullptr) 
             {
-                // 재시도 대상
+                it = taskList.erase(it); // 안전하게 지우고 다음 반복자 획득
+                continue;
             }
-            else if (errno == EINTR)
-            {
-                // 다시 시도 가능
-            }
-        }
-        task->RecordSendTime();
 
-        //task.ShowTimeStamp(false);   
-        core.pkPool->Release(pk);
-        core.taskPool->Release(task);
-        buffer.Clear();
-    }
-    elementList.clear(); // 기존 pkList는 반드시 비우기.
-}
-
-void UDPServer::SessionWriter::Broadcast()
-{
-    if (!core.broadcastPipePool->PopChunk(shardID, broadcastList)) 
-    {
-        return;
-    }
-
-    Packet* pk = nullptr;
-    BasicSession* base = nullptr;
-    UDPSession* udpSession = nullptr;
-    for (auto* broadcastTask : broadcastList)
-    {
-        if (broadcastTask == nullptr) continue;
-
-        pk = broadcastTask->pk;
-        if (pk == nullptr) continue;
-        if (pk->Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
-
-        // 리스트에 있는 세션들에게 전송
-        for (uint32_t sessionID : broadcastTask->sessionIDList)
-        {
-            base = udpManager.FindSession(sessionID);
-            if (base == nullptr || base->GetProtocolType() != ProtocolType::UDP) continue;
-            auto* session = static_cast<UDPSession*>(base);
-
-            session->RefThis();
-            int retval = sendto(sock, broadcastBuffer.GetBufferToSend(), broadcastBuffer.Size(), 0, (struct sockaddr*)&session->GetAddr(), clientAddrLen);
+            if (!pk.Serialize(buffer.GetVector())) continue;
+            int retval = sendto(sock, buffer.GetBufferToSend(), buffer.Size(), 0, 
+                (struct sockaddr*)&task->session->GetAddr(), ADDR_LEN);
             if (retval < 0)
             {
                 if (errno == EAGAIN || errno == EWOULDBLOCK)
@@ -262,15 +197,64 @@ void UDPServer::SessionWriter::Broadcast()
                     // 다시 시도 가능
                 }
             }
-            session->ReleaseThisRef();
+            task->RecordSendTime();
+
+            //task.ShowTimeStamp(false);   
+            core.taskPool->Release(task);
+            buffer.Clear();
+        }
+        taskList.clear(); // 기존 pkList는 반드시 비우기.
+    }
+}
+
+void UDPServer::Broadcaster::Work()
+{
+    while (isRunning)
+    {
+        if (!core.broadcastPipePool->PopChunk(shardID, broadcastList)) 
+        {
+            return;
         }
 
-        // task 정리.
-        core.pkPool->Release(pk);
-        core.broadPool->Release(broadcastTask);
-        broadcastBuffer.Clear();
+        BasicSession* base = nullptr;
+        UDPSession* udpSession = nullptr;
+        for (auto* broadcastTask : broadcastList)
+        {
+            if (broadcastTask == nullptr) continue;
+
+            Packet& pk = broadcastTask->pk;
+            if (pk.Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
+
+            // 리스트에 있는 세션들에게 전송
+            for (uint32_t sessionID : broadcastTask->sessionIDList)
+            {
+                base = udpManager.FindSession(sessionID);
+                if (base == nullptr || base->GetProtocolType() != ProtocolType::UDP) continue;
+                auto* session = static_cast<UDPSession*>(base);
+
+                session->RefThis();
+                int retval = sendto(sock, broadcastBuffer.GetBufferToSend(), broadcastBuffer.Size(), 
+                    0, (struct sockaddr*)&session->GetAddr(), ADDR_LEN);
+                if (retval < 0)
+                {
+                    if (errno == EAGAIN || errno == EWOULDBLOCK)
+                    {
+                        // 재시도 대상
+                    }
+                    else if (errno == EINTR)
+                    {
+                        // 다시 시도 가능
+                    }
+                }
+                session->ReleaseThisRef();
+            }
+
+            // task 정리.
+            core.broadPool->Release(broadcastTask);
+            broadcastBuffer.Clear();
+        }
+        broadcastList.clear();
     }
-    broadcastList.clear();
 }
 
 bool UDPServer::MakeSessionWorkers() 
@@ -285,6 +269,7 @@ bool UDPServer::MakeSessionWorkers()
     
     std::unique_ptr<SessionReader> reader = nullptr;
     std::unique_ptr<SessionWriter> writer = nullptr; 
+    std::unique_ptr<Broadcaster> broadcaster = nullptr; 
     try
     {
         for (uint32_t i = 0; i < threadPoolCount; i++)
@@ -312,10 +297,23 @@ bool UDPServer::MakeSessionWorkers()
                 //std::cout << "Writer " << i << " is Ready" << std::endl;    
                 //sleep(1);
             }
+
+            broadcaster = std::make_unique<Broadcaster>
+                (i, sock, epoll_use_this, services, udpManager); 
+            if (writer == nullptr || writer->Initialize() == false) 
+            {
+                throw false;
+            }
+            else 
+            {
+                //std::cout << "Writer " << i << " is Ready" << std::endl;    
+                //sleep(1);
+            }
             
             //std::cout << "Push " << i << " Start" << std::endl;  
             recverPool.AddElement(std::move(reader));
             senderPool.AddElement(std::move(writer));
+            broadcastPool.AddElement(std::move(broadcaster));
             //std::cout << "Push " << i << " is Ready" << std::endl; 
             
         }

@@ -28,12 +28,14 @@ public:
     AOITaskWorker(uint32_t shardID, AOITaskPool* taskPool, AOITaskPipePool* pipePool, AOIWorkDict* dict):
         BasicThreadPoolElement(shardID),
         playerManager(shardID), roomManager(shardID), 
-        taskPool(taskPool), pipePool(pipePool), dict(dict), utils{&playerManager, &roomManager},
+        taskPool(taskPool), pipePool(pipePool), dict(dict), 
+        utils{&playerManager, &roomManager, taskPool, pipePool},
         now(Clock::now()), previous(Clock::now()), nextTick(Clock::now()) {}
     ~AOITaskWorker() {}
 
-    PlayerManager* GetPlayerManager() {return &playerManager;}
-    RoomManager* GetRoomManager() {return &roomManager;}
+
+    // PlayerManager* GetPlayerManager() {return &playerManager;}
+    // RoomManager* GetRoomManager() {return &roomManager;}
 };
 
 #endif

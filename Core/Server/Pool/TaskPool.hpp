@@ -6,4 +6,7 @@
 
 using BroadcastTaskPool = CachePool<BroadcastTask>;
 using NetworkTaskPool = CachePool<NetworkTask>;
+
+using NetWorkPipePool = PipePool<NetworkTask*>;
+using BroadcastTaskPipePool = PipePool<BroadcastTask*>;
 #endif

@@ -6,7 +6,7 @@
 #include "../../Core/Server/NetworkTask.hpp"
 #include "GameDispatcher.hpp"
 
-class GameTaskWorker : public NetworkTaskProcessWorker<GameDispatcher, GameUtils>
+class GameTaskWorker : public NetworkTaskProcessWorker<GameUtils>
 {
 public:
     GameTaskWorker(const CoreServices& services, const GameUtils& utils, GameDispatcher& dispatcher, uint32_t ID = 0):

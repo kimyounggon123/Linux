@@ -9,7 +9,7 @@ int main()
     	if (!agent->Initialize(LOCALHOST)) throw "Initialize";
 		std::cout<< " ======================== Start ======================== " << std::endl;
     	agent->Start();
-		agent->InputCommand();
+		agent->CommandLoop();
 		agent->Stop();
 	}
 	catch(const char* msg)

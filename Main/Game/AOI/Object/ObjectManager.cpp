@@ -12,7 +12,7 @@ bool PlayerManager::DeletePlayer(Player* player)
 Player* PlayerManager::CreatePlayer(uint32_t sessionID)
 {
     uint32_t playerID = nextID++;
-    std::unique_ptr<Player> player = std::make_unique<Player>(sessionID, playerID); 
+    std::unique_ptr<Player> player = std::make_unique<Player>(sessionID, playerID, shardID); 
     if (player == nullptr) return nullptr;
 
     Player* retval = player.get();
@@ -22,7 +22,7 @@ Player* PlayerManager::CreatePlayer(uint32_t sessionID)
 }
 Player* PlayerManager::FindPlayer(uint32_t playerID)
 {
-    return players.Find(playerID);
+    return playerID == 0 ? nullptr : players.Find(playerID);
 }
 
 
@@ -80,7 +80,7 @@ Room* RoomManager::CreateRoom()
 }
 Room* RoomManager::FindRoom(uint32_t roomID)
 {
-    return rooms.Find(roomID);
+    return roomID == 0 ? nullptr : rooms.Find(roomID);
 }
 
 void RoomManager::DeleteQuitedPlayerInRoom(std::vector<Player*>& quitedList)

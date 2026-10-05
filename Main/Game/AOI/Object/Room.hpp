@@ -10,6 +10,7 @@ using Clock = std::chrono::steady_clock;
 class Room
 {  
     uint32_t ID;
+    Player* host;
     std::vector<Player*> players;
 
     // 매 틱마다 처리
@@ -23,7 +24,7 @@ class Room
     void SearchFrameWork(Clock::duration dt);
 
 public:
-    Room(uint32_t ID): ID(ID), searchElapsed{0} {}
+    Room(uint32_t ID): ID(ID), searchElapsed{0}, host(nullptr) {}
     ~Room()
     {
         for (auto* player : players) player->QuitRoom();
@@ -31,6 +32,10 @@ public:
     }
 
     uint32_t GetID() const {return ID;}
+    
+    Player* GetHost() const {return host;}
+    void SetHost(Player* toHost) {host = toHost;}
+
     bool EnterPlayer(Player* player);
     bool QuitPlayer(Player* player);
 

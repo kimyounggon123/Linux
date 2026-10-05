@@ -9,57 +9,6 @@
 #include "../../Utils/utils.h"
 #include "../../Utils/Buffer/Buffers.hpp"
 
-// 패킷의 성질 구별
-enum class Reliability : uint8_t
-{
-    Unreliable,        // 보장 없음
-    Reliable,           // 순서만 보장
-    ReliableOrdered    // 순서 + 재전송
-};
-
-// 패킷 당 작업을 구별하는 flag
-enum class PacketChannel : uint8_t
-{
-	GENERAL, 
-	LAST_DUMMY
-};
-enum class PacketPriority : uint8_t
-{
-    Critical,   // 로그인, 결제
-    Normal,     // 채팅
-    Low         // 위치 업데이트
-};
-enum class PacketType : uint32_t
-{
-	Default,
-	ERROR_TYPE,
-	Test,
-	HelloNewClient,
-	ByeClient,
-
-	LAST_DUMMY // Put this the last.
-};
-
-// 패킷 작업 성공 여부 및 브로드캐스팅/DB flag
-enum class PacketResult : uint32_t
-{
-	Try,
-	Success,
-
-	// 실패의 경우 실패 요인을 code로 작성.
-	SERVER_IS_CLOSED,
-
-	DELETED_PACKET,
-	OTHER_ERROR,
-
-	PARAMETER_ERROR,
-	CALL_NULL_METHOD,
-	RESOURCE_FAMINE,
-	INVALID_CLIENT,
-	BANNED,
-
-	LAST_DUMMY // Put this the last.
-};
 
 #pragma pack(push, 1)   // 1바이트 단위로 정렬 시작
 struct PacketHeader
@@ -73,9 +22,9 @@ struct PacketHeader
 	uint32_t sequence_count;
 	
 	PacketHeader() : 
-		goal(ChangeToUINT(PacketChannel::GENERAL)),
+		goal(0),
 		clientID(0), 
-		type(ChangeToUINT(PacketType::Default)), result(ChangeToUINT(PacketResult::Try)), 
+		type(0), result(0), 
 		length(0), sequence_count(0)
 	{}
 	PacketHeader(uint8_t processCategory, uint8_t goal,
@@ -129,9 +78,62 @@ struct PacketHeader
 #pragma pack(pop)
 
 
-//template <bool UseEndianChange>
 class Packet
 {
+public:
+		// 패킷의 성질 구별
+	enum class Reliability : uint8_t
+	{
+		Unreliable,        // 보장 없음
+		Reliable,           // 순서만 보장
+		ReliableOrdered    // 순서 + 재전송
+	};
+	// 패킷 당 작업을 구별하는 flag
+	enum class Channel : uint8_t
+	{
+		GENERAL, 
+		LAST_DUMMY
+	};
+	enum class Priority : uint8_t
+	{
+		Critical,   // 로그인, 결제
+		Normal,     // 채팅
+		Low         // 위치 업데이트
+	};
+	enum class Type : uint32_t
+	{
+		Default,
+		ERROR_TYPE,
+		Test,
+		HelloNewClient,
+		ByeClient,
+
+		LAST_DUMMY // Put this the last.
+	};
+
+	// 패킷 작업 성공 여부 및 브로드캐스팅/DB flag
+	enum class Result : uint32_t
+	{
+		Try,
+		Success,
+
+		// 실패의 경우 실패 요인을 code로 작성.
+		SERVER_IS_CLOSED,
+
+		DELETED_PACKET,
+		OTHER_ERROR,
+
+		PARAMETER_ERROR,
+		CALL_NULL_METHOD,
+		RESOURCE_FAMINE,
+		INVALID_CLIENT,
+		BANNED,
+
+		LAST_DUMMY // Put this the last.
+	};
+
+
+private:
 	// Header information
 	PacketHeader header;
 	RawDataBuffer buffer;
@@ -159,8 +161,8 @@ public:
 	void CLEAR_PACKET()
 	{
 		ClearBuffer();
-		SetType(ChangeToUINT(PacketType::ERROR_TYPE));
-		SetResult(PacketResult::DELETED_PACKET);
+		SetType(ChangeToUINT(Type::ERROR_TYPE));
+		SetResult(Result::DELETED_PACKET);
 	}
 
 	/// Deep copy
@@ -221,7 +223,7 @@ public:
 
 	//uint8_t processCategory;
 	//uint8_t goal;
-	PacketChannel GetGoal() const {return static_cast<PacketChannel>(header.goal);}
+	Channel GetGoal() const {return static_cast<Channel>(header.goal);}
 
 	uint32_t GetClientID() const { return header.clientID; }
 
@@ -229,16 +231,16 @@ public:
 	T GetType() const { return static_cast<T>(header.type); }
 	uint32_t GetTypeUINT() const {return header.type;}
 
-	PacketResult GetResult() const { return static_cast<PacketResult>(header.result); }
+	Result GetResult() const { return static_cast<Result>(header.result); }
 	uint32_t GetResultUINT() const {return header.result;}
 
-	void SetGoal(const PacketChannel& result) { header.goal = static_cast<uint8_t>(result); }
+	void SetGoal(const Channel& result) { header.goal = static_cast<uint8_t>(result); }
 
 	void SetClientID(const uint32_t& id) { header.clientID = id; }
 
 	template <typename T>
 	void SetType(const T& type) { header.type = static_cast<uint32_t>(type); }
-	void SetResult(const PacketResult& result) { header.result = static_cast<uint32_t>(result); }
+	void SetResult(const Result& result) { header.result = static_cast<uint32_t>(result); }
 
 
 	bool IsValid() const {return buffer.IsValid();}

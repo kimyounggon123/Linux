@@ -18,8 +18,8 @@ struct NetworkTask
     
     ElementStage nextStage;
     BasicSession* session;
-    Packet* pk;
-
+    //Packet* pk;
+    Packet pk;
     std::chrono::time_point<std::chrono::high_resolution_clock> recv_time;
     std::chrono::time_point<std::chrono::high_resolution_clock> process_start_time;
     std::chrono::time_point<std::chrono::high_resolution_clock> process_end_time;
@@ -29,7 +29,7 @@ struct NetworkTask
 
     NetworkTask():
         nextStage(ElementStage::Send),
-        session(nullptr), pk(nullptr), 
+        session(nullptr), 
         recv_time(std::chrono::high_resolution_clock::now()),
         process_start_time(std::chrono::high_resolution_clock::now()),
         process_end_time(std::chrono::high_resolution_clock::now()),
@@ -40,9 +40,9 @@ struct NetworkTask
         if (session != nullptr) session->RefThis();
     }
 
-    NetworkTask(ElementStage stage, BasicSession* session, Packet* pk):
+    NetworkTask(ElementStage stage, BasicSession* session, const Packet& pk):
         nextStage(stage),
-        session(session), pk(pk),
+        session(session),
         recv_time(std::chrono::high_resolution_clock::now()),
         process_start_time(std::chrono::high_resolution_clock::now()),
         process_end_time(std::chrono::high_resolution_clock::now()),
@@ -51,11 +51,12 @@ struct NetworkTask
         send_time(std::chrono::high_resolution_clock::now())
     {
         if (session != nullptr) session->RefThis();
+        this->pk.CopyOther(pk);
     }
 
     NetworkTask(const NetworkTask& other):
         nextStage(other.nextStage),
-        session(other.session), pk(other.pk),
+        session(other.session),
         recv_time(other.recv_time),
         process_start_time(other.process_start_time),
         process_end_time(other.process_end_time),
@@ -63,7 +64,8 @@ struct NetworkTask
         db_end_time(other.db_end_time),
         send_time(other.send_time)
     {
-        if (session != nullptr) session->RefThis();   
+        if (session != nullptr) session->RefThis(); 
+        this->pk.CopyOther(other.pk);  
     }
 
     ~NetworkTask() 
@@ -71,9 +73,9 @@ struct NetworkTask
         if (session != nullptr) session->ReleaseThisRef();
     }
 
-    void StartTask(ElementStage stage, BasicSession* session, Packet* pk) 
+    void StartTask(ElementStage stage, BasicSession* session) 
     {
-        nextStage = stage; this->session = session; this->pk = pk;
+        nextStage = stage; this->session = session;
     }
     void RecordProcessStartTime() { process_start_time = std::chrono::high_resolution_clock::now(); }
     void RecordProcessEndTime() {process_end_time = std::chrono::high_resolution_clock::now();}
@@ -110,12 +112,18 @@ struct NetworkTask
 struct BroadcastTask
 {
     std::vector<uint32_t> sessionIDList;
-    Packet* pk;  
-
-    BroadcastTask() : pk(nullptr)
+    //Packet* pk;  
+    Packet pk;
+    BroadcastTask()
     {}  
-    BroadcastTask(Packet* pk) : pk(pk)
-    {}  
+    BroadcastTask(const BroadcastTask& other)
+    {
+        for (auto it : other.sessionIDList)
+        {
+            sessionIDList.push_back(it);
+        }
+        this->pk.CopyOther(other.pk);
+    }  
 };
 
 #endif

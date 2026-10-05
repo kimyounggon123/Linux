@@ -22,7 +22,7 @@ protected:
         void MakeSession();
         void DeleteSession(TCPSession* session);
         bool DeserializeBuffer(TCPSession* session);
-        Packet* MakePacketFromBuffer(RecvBuffer& buffer);
+        NetworkTask* MakePacketFromBuffer(RecvBuffer& buffer);
 
     protected:
         CoreServices& services;
@@ -38,16 +38,9 @@ protected:
     class SessionWriter : public BasicThreadPoolElement
     {
         EPOLL_DATA_REUSEPORT* epoll_data;
+        std::vector<NetworkTask*> taskList;
 
-        std::vector<NetworkTask*> elementList;
-
-        SendBuffer broadcastBuffer;
-        std::vector<BroadcastTask*> broadcastList;
-
-        static int maxSendCount;
         void Work() override; 
-        void SendNetworkTask();
-        void Broadcast();
     protected:
         CoreServices& services;
     public:
@@ -57,6 +50,27 @@ protected:
         {}
         ~SessionWriter() {}
     };
+
+    class Broadcaster : public BasicThreadPoolElement
+    {
+        EPOLL_DATA_REUSEPORT* epoll_data;
+
+        SendBuffer broadcastBuffer;
+        std::vector<BroadcastTask*> broadcastList;
+
+        void Work() override; 
+
+    protected:
+        CoreServices& services;
+    public:
+        Broadcaster(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll,  CoreServices& services): 
+            BasicThreadPoolElement(ID),
+            epoll_data(got_epoll), services(services)
+        {}
+        ~Broadcaster() {}
+    };
+
+
 
     //CoreDispatcher dispatcher;
 

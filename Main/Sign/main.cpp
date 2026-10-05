@@ -11,7 +11,7 @@ int main() {
 
 		std::cout<< " ======================== Start ======================== " << std::endl;
     	agent->Start();
-		agent->InputCommand();
+		agent->CommandLoop();
 		agent->Stop();
 	}
 	catch(const char* msg)

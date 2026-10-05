@@ -14,6 +14,12 @@
 #include "ServerPortAddrInfo.hpp"
 
 #define MAX_EVENTS 128 // 한 번에 처리할 최대 이벤트 개수. 루프 당 유저 수가 아니라 루프 당 패킷 처리 수이다.
+
+
+extern uint32_t MAX_SEND_COUNT;
+extern socklen_t ADDR_LEN;
+
+
 struct EPOLL_DATA_REUSEPORT
 {
     bool isAlive;
@@ -56,12 +62,10 @@ protected:
     int sock;
     sockaddr_in addr;
 
-    PacketPool pkPool;
     NetworkTaskPool taskPool;
     BroadcastTaskPool broadPool;
     SessionManager sessionManager;
     NetworkTaskWorkerComponent taskWorkerComponent;
-
 
     CoreServices services;
 
@@ -69,7 +73,8 @@ protected:
     bool isRecvGateClose;
 
     ThreadPool recverPool;
-    ThreadPool senderPool;
+    ThreadPool senderPool; 
+    ThreadPool broadcastPool;
 
     std::vector<std::unique_ptr<EPOLL_DATA_REUSEPORT>> epoll_pool; 
     ManagerThread managers;
@@ -84,9 +89,9 @@ public:
         domain(domain), protocol(protocol), primateServerFlag(primateServerFlag), useHeartbeats(useHeartbeats), isRecvGateClose(false),
         port(port), 
         threadPoolCount(threadPoolCount), sock(-1), addr{},
-        pkPool(9000, 1000), broadPool(100, 1000), managers(),
-        taskWorkerComponent(threadPoolCount, 200, 0, 0),
-        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), &pkPool, &taskPool, &broadPool, &sessionManager)
+        taskPool(9000, 1000), broadPool(100, 1000), managers(),
+        taskWorkerComponent(threadPoolCount, 200, 200, 200),
+        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), &taskPool, &broadPool, &sessionManager)
         //dispatcher(services, ComponentConnections{db.GetConnection(), aoi.GetConnection()})
     {}
     BaseServer(const BaseServer&) = delete;
@@ -119,13 +124,16 @@ class ServerAgent
 
     // epoll instance
     std::unique_ptr<BaseServer> server;
+
+    std::string command;
+    virtual void CommandAgent();
 public:
     ServerAgent(std::unique_ptr<BaseServer>&& ptr): isRunning(true), server(std::move(ptr)) {}
-    ~ServerAgent() {}
+    virtual ~ServerAgent() {}
 
     bool Initialize(const char* bindAddr = LOCALHOST);
     void Start(){server->Start();}
-    void InputCommand();
+    void CommandLoop();
     void Stop() {server->Stop();}
 };
 #endif

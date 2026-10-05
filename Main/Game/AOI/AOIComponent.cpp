@@ -11,9 +11,8 @@ bool AOIComponent::Initialize()
     for (uint32_t i = 0; i < threadCount; i++)
     {
         worker = std::make_unique<AOITaskWorker>(i, &taskPool, &pipePool, &dict);
-        if (worker == nullptr) return false;
+        if (worker == nullptr || worker->Initialize() == false) return false;
         threadPool.AddElement(std::move(worker));
     }
-
     return true;
 }

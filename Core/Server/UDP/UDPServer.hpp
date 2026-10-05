@@ -27,7 +27,7 @@ class UDPServer : public BaseServer
         UDPSession* MakeSession();
         void DeleteSession(UDPSession* session);
         bool DeserializeBuffer(UDPSession* session);
-        Packet* MakePacketFromBuffer();
+        NetworkTask* MakePacketFromBuffer();
     public:
         SessionReader(uint32_t ID , int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
                 CoreServices& core,  SessionManagerUDP& udpManager, bool& isRecvGateClose): 
@@ -47,19 +47,11 @@ class UDPServer : public BaseServer
         CoreServices& core;
         SessionManagerUDP& udpManager;
 
-        std::vector<NetworkTask*> elementList;
+        std::vector<NetworkTask*> taskList;
         SendBuffer buffer;
-
-        std::vector<BroadcastTask*> broadcastList;
-        SendBuffer broadcastBuffer;
-        static int maxSendCount;
-        static socklen_t clientAddrLen; 
-
+        
         void Work() override;
-        void SendNetworkTask();
-        void Broadcast();
 
-        int Write(const NetworkTask& task);
 
     public:
         SessionWriter(uint32_t ID, int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
@@ -71,6 +63,30 @@ class UDPServer : public BaseServer
         ~SessionWriter() {}
     };
     
+    class Broadcaster : public BasicThreadPoolElement
+    {
+        int& sock;
+        EPOLL_DATA_REUSEPORT* epoll_data;
+        CoreServices& core;
+        SessionManagerUDP& udpManager;
+
+        std::vector<BroadcastTask*> broadcastList;
+        SendBuffer broadcastBuffer;
+
+
+        void Work() override;
+
+    public:
+        Broadcaster(uint32_t ID, int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
+            CoreServices& core, SessionManagerUDP& udpManager): 
+            BasicThreadPoolElement(ID),
+            sock(sock),
+            epoll_data(got_epoll), core(core), udpManager(udpManager)
+        {}
+        ~Broadcaster() {}
+    };
+
+
     EPOLL_DATA_REUSEPORT* epoll_use_this;
     SessionManagerUDP udpManager;
 

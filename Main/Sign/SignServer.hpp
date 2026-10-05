@@ -10,6 +10,7 @@
 class SignServer : public TCPServer
 {
     NetWorkPipePool toSendDB;
+    SignUtils utils;
     SignDispatcher dispatcher;
     TCP_IPC DBconnection;
 
@@ -18,8 +19,9 @@ class SignServer : public TCPServer
 public:
     SignServer(bool primateAddrFlag, uint16_t port, size_t threadPoolCount)  :
         TCPServer(AF_INET, primateAddrFlag, port, threadPoolCount, true),
+        utils(services.taskPool, services.sessionManager, &toSendDB),
         dispatcher(), toSendDB(threadPoolCount, 200),
-        DBconnection(AF_INET, 4000, threadPoolCount, &toSendDB, services.sendPipePool, services.pkPool) {}
+        DBconnection(AF_INET, 4000, threadPoolCount, &toSendDB, services.sendPipePool, services.taskPool) {}
     ~SignServer() = default;
 
     void Start() override;

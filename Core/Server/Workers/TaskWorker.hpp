@@ -35,13 +35,13 @@
 // };
 
 
-template <typename DispatcherName, typename Utils>
+template <typename Utils>
 class NetworkTaskProcessWorker : public BasicThreadPoolElement
 {
     CoreServices services;
     std::vector<NetworkTask*> tasks;
     Utils utils;
-    INetworkTaskDispatcher<DispatcherName, Utils>& dispatcher;
+    INetworkTaskDispatcher<Utils>& dispatcher;
 
     void Work() override
     {
@@ -55,26 +55,22 @@ protected:
     {
         if (!services.processPipePool->PopChunk(shardID, tasks, 32)) return;
 
-        Packet* pk = nullptr;
-        PacketResult result = PacketResult::Try;
+        Packet::Result result = Packet::Result::Try;
 
         for (auto* task : tasks)
         {
-            pk = task->pk;
-            if (pk == nullptr) continue;
-
+            Packet& pk = task->pk;
             task->RecordProcessStartTime(); // 로직 시간 측정
-            result = dispatcher.Dispatch(pk->GetTypeUINT(), task, utils); // 실제 패킷 로직 처리
+            result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리
             task->RecordProcessEndTime(); // 로직 시간 측정                
             
             if (task->nextStage == ElementStage::Send) // 일반적인 패킷 처리
             {
-                task->pk->SetResult(result); // 패킷 결과 처리
                 services.sendPipePool->Push(shardID, task); // Send Pool로 전송
             }
             else
             {
-                services.pkPool->Release(task->pk);
+                services.taskPool->Release(task);
             }
         }
         tasks.clear();
@@ -82,7 +78,7 @@ protected:
 
 public:
     NetworkTaskProcessWorker(const CoreServices& services, const Utils& utils, 
-        INetworkTaskDispatcher<DispatcherName, Utils>& dispatcher,
+        INetworkTaskDispatcher<Utils>& dispatcher,
         uint32_t ID = 0): 
         BasicThreadPoolElement(ID), services(services), utils(utils), dispatcher(dispatcher)
     {}

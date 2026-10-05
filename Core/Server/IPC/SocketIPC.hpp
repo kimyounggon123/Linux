@@ -22,14 +22,14 @@ protected:
     NetWorkPipePool* requestPool;
     NetWorkPipePool* responsePool;
 
-    PacketPool* pkPool;
+    NetworkTaskPool* taskPool;
 
     
 public:
     SocketIPC(int domain, ProtocolType protocol, uint16_t port,
-        uint32_t threadCount, NetWorkPipePool* requestPool, NetWorkPipePool* responsePool, PacketPool* pkPool): 
+        uint32_t threadCount, NetWorkPipePool* requestPool, NetWorkPipePool* responsePool, NetworkTaskPool* taskPool): 
         domain(domain), protocol(protocol), port(port), sock(-1), serverAddr{},
-        threadCount(threadCount), requestPool(requestPool), responsePool(responsePool), pkPool(pkPool) {}
+        threadCount(threadCount), requestPool(requestPool), responsePool(responsePool), taskPool(taskPool) {}
     
     SocketIPC(const SocketIPC&) = delete;
     SocketIPC& operator=(const SocketIPC&) = delete;
@@ -51,36 +51,36 @@ class TCP_IPC : public SocketIPC
     class Recver : public BasicThreadPoolElement
     {
         int& sock;
-        PacketPool* pkPool;
+        NetworkTaskPool* taskPool;
         NetWorkPipePool* responsePool;
         RecvBuffer buffer;
         void Work() override;
         void MakePacketFromBuffer();
     public:
-        Recver(uint32_t shardID, int& sock, NetWorkPipePool* responsePool, PacketPool* pkPool): 
+        Recver(uint32_t shardID, int& sock, NetWorkPipePool* responsePool, NetworkTaskPool* taskPool): 
             BasicThreadPoolElement(shardID),
-            sock(sock), responsePool(responsePool), pkPool(pkPool)
+            sock(sock), responsePool(responsePool), taskPool(taskPool)
         {}
     };
     class Sender : public BasicThreadPoolElement
     {
         int& sock;
-        std::vector<NetworkTask> tasks;
-        PacketPool* pkPool;
+        std::vector<NetworkTask*> tasks;
+        NetworkTaskPool* taskPool;
         NetWorkPipePool* requestPool;
         SendBuffer buffer;
         void Work() override;
     public:
-        Sender(uint32_t shardID, int& sock, NetWorkPipePool* requestPool, PacketPool* pkPool): 
+        Sender(uint32_t shardID, int& sock, NetWorkPipePool* requestPool, NetworkTaskPool* taskPool): 
             BasicThreadPoolElement(shardID),
-            sock(sock), requestPool(requestPool), pkPool(pkPool)
+            sock(sock), requestPool(requestPool), taskPool(taskPool)
         {}
     };
 
 public:
     TCP_IPC(int domain, uint16_t port,
-        uint32_t threadCount, NetWorkPipePool* requestPool, NetWorkPipePool* responsePool, PacketPool* pkPool):
-        SocketIPC(domain, ProtocolType::TCP, port, threadCount, requestPool, responsePool, pkPool) {}
+        uint32_t threadCount, NetWorkPipePool* requestPool, NetWorkPipePool* responsePool, NetworkTaskPool* taskPool):
+        SocketIPC(domain, ProtocolType::TCP, port, threadCount, requestPool, responsePool, taskPool) {}
 
     bool MakeWorkers() override;
 };

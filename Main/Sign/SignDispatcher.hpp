@@ -6,24 +6,44 @@
 #include "../../Core/Server/Dispatcher/INetworkTaskDispatcher.hpp"
 #include "../../Core/Server/CoreServices.hpp"
 
-struct SignUtilEx
+struct SignUtils
 {
-    PacketPool* pkPool;
+    NetworkTaskPool* taskPool;
     SessionManager* sessionManager;
     NetWorkPipePool* toSendDB;
 
-    SignUtilEx(PacketPool* pkPool, SessionManager* sessionManager, NetWorkPipePool* toSendDB):
-        pkPool(pkPool), sessionManager(sessionManager), toSendDB(toSendDB) {}
+    SignUtils(NetworkTaskPool* taskPool, SessionManager* sessionManager, NetWorkPipePool* toSendDB):
+        taskPool(taskPool), sessionManager(sessionManager), toSendDB(toSendDB) {}
 };
 
 
-class SignDispatcher : public INetworkTaskDispatcher<SignDispatcher, SignUtilEx>
+class SignDispatcher : public INetworkTaskDispatcher<SignUtils>
 {
-    PacketResult LogIn(NetworkTask* task, SignUtilEx& utils);
+    using Handler = Packet::Result(SignDispatcher::*)(NetworkTask*, SignUtils&);
+    static constexpr uint32_t MaxSize = ChangeToUINT(Packet::Type::LAST_DUMMY);
+    std::array<Handler, MaxSize> handlers;
+
+    bool EmplaceProcess(uint32_t ID, Handler handler)
+    {
+        if (ID >= MaxSize) return false;
+        handlers[ID] = handler;
+        return true;
+    }
+
+
+    Packet::Result LogIn(NetworkTask* task, SignUtils& utils);
+
 public:  
     SignDispatcher(): INetworkTaskDispatcher() {}
     ~SignDispatcher(){}
     bool Initialize() override;
+
+    Packet::Result Dispatch(uint32_t taskID, NetworkTask* task, SignUtils& utils) override
+    {
+        if (task == nullptr || taskID >= MaxSize || handlers[taskID] == nullptr) return Packet::Result::CALL_NULL_METHOD;
+        if (task->pk.GetResult() != Packet::Result::Try) return task->pk.GetResult();
+        return ((this)->*handlers[taskID])(task, utils);
+    }
 };
 
 #endif

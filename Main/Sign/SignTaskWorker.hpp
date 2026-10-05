@@ -6,10 +6,10 @@
 #include "SignDispatcher.hpp"
 
 
-class SignTaskWorker : public NetworkTaskProcessWorker<SignDispatcher, SignUtilEx>
+class SignTaskWorker : public NetworkTaskProcessWorker<SignUtils>
 {
 public:
-    SignTaskWorker(const CoreServices& services, const SignUtilEx& utils, 
+    SignTaskWorker(const CoreServices& services, const SignUtils& utils, 
         SignDispatcher& dispatcher,
         uint32_t ID = 0):
         NetworkTaskProcessWorker(services, utils, dispatcher, ID)

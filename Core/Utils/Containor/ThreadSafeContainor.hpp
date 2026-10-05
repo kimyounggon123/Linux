@@ -593,6 +593,7 @@ class CachePool
 
     ThreadSafePoolChunkModel<T> pool;
     inline static thread_local Cache localCache;
+	//static thread_local Cache localCache;
 
     // cache가 비어있을 경우 다시 채우기
     void FillLocalCache()

@@ -23,7 +23,13 @@ bool Room::QuitPlayer(Player* player)
             break;
         }
     }
-    player->QuitWorld();
+
+    player->QuitRoom();
+
+    if (host == player) 
+    {
+        host = *players.begin();
+    }   
     return true;
 }   
 

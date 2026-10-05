@@ -103,21 +103,22 @@ void TCP_IPC::Recver::Work()
 
 void TCP_IPC::Recver::MakePacketFromBuffer()
 {
-    Packet* pk = nullptr;
+    NetworkTask* task = nullptr;
 
     while (!buffer.IsEmpty())
     {
-        pk = pkPool->Acquire();
-        if (pk == nullptr) 
+        task = taskPool->Acquire();
+        if (task == nullptr) 
         {
             LogTool::Log("Reader Work", "packet is null");
             break;
         }
         // 현재 버퍼에 남아있는 데이터의 총 크기 계산
         // 2. 역직렬화 시도
-        pk->ClearBuffer();
+        Packet& pk = task->pk;
+        pk.ClearBuffer();
         int rcvLen = buffer.GetCurrDataSize();
-        ERROR_CODE code = pk->Deserialize(buffer.GetReadPtr(), rcvLen);
+        ERROR_CODE code = pk.Deserialize(buffer.GetReadPtr(), rcvLen);
             
         // 3. 역직렬화 실패 처리
         if (code != ERROR_CODE::SUCCESS) // 또는 !code (SUCCESS가 0인 경우)
@@ -128,8 +129,6 @@ void TCP_IPC::Recver::MakePacketFromBuffer()
                 std::cout << "NEED_EXTRA_DATA" << std::endl;
                 // 데이터가 더 필요하므로, 남은 데이터를 버퍼 앞쪽으로 당기고 다음 recv를 기다림
                 buffer.MoveDataFront();
-                pkPool->Release(pk);
-                break;
             }
 
             else
@@ -137,26 +136,22 @@ void TCP_IPC::Recver::MakePacketFromBuffer()
                 std::cout << "ERROR: " << static_cast<uint32_t>(code) <<  std::endl;
                 // 그 외의 치명적인 에러 (패킷 변조, 잘못된 헤더 등) -> 세션 종료 등의 처리 필요
                 // Logger::Log("Invalid Packet Error");
-                pk->CLEAR_PACKET();
                 buffer.Clear();
-                break;
             }
-            
-                // 사용하지 못한 패킷은 다시 풀에 반납 후 루프 탈출 (무한 루프 방지)
-                //session->processPool.Push(std::move(pk));
-                //break; 
+            taskPool->Release(task);
+            break;
         }
 
         else
         {
             // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
             //std::cout << "Success!" << std::endl;
-            int PK_LENGTH = pk->GetSerializedSize();
+            int PK_LENGTH = pk.GetSerializedSize();
             buffer.OnRead(PK_LENGTH);
         }
 
-        NetworkTask task = {ElementStage::Send, nullptr, pk};
-        responsePool->Push(shardID, std::move(task));
+        task->StartTask(ElementStage::Send, nullptr);
+        responsePool->Push(shardID, task);
     }
 }
 
@@ -168,8 +163,10 @@ void TCP_IPC::Sender::Work()
         if (!requestPool->PopChunk(shardID, tasks, 32)) continue;
         for (auto& task : tasks)
         {
-            if (task.pk == nullptr) continue;
-            task.pk->Serialize(buffer.GetVector());
+            // 해당 작업을 진행 시 오류 패킷이 들어갈 경우 그 패킷을 제거하고 전송하는 것이 중요.
+            // 아직 구현하지 않았기에 구현 바람.
+            task->pk.Serialize(buffer.GetVector());
+            taskPool->Release(task);
         }
         retval = send(sock, buffer.GetBufferToSend(), buffer.Size(), 0);
         if (static_cast<size_t>(retval) == buffer.Size())
@@ -180,7 +177,7 @@ void TCP_IPC::Sender::Work()
         {
             buffer.PushFrontRange(retval);
         }
-        tasks.clear();
+        
     }
 }
 
@@ -190,11 +187,11 @@ bool TCP_IPC::MakeWorkers()
     std::unique_ptr<Sender> sender = nullptr;
     for (uint32_t i = 0; i < threadCount; i++)
     {
-        recver = std::make_unique<Recver>(i, sock, responsePool, pkPool);    
+        recver = std::make_unique<Recver>(i, sock, responsePool, taskPool);    
         if (recver == nullptr || !recver->Initialize()) return false;
         recvPool.AddElement(std::move(recver));
 
-        sender = std::make_unique<Sender>(i, sock, requestPool, pkPool);
+        sender = std::make_unique<Sender>(i, sock, requestPool, taskPool);
         if (sender == nullptr || !sender->Initialize()) return false;
         sendPool.AddElement(std::move(sender));    
     }

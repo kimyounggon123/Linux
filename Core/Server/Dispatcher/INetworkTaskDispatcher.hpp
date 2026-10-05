@@ -5,47 +5,45 @@
 #include "../Packet/Packet.hpp"
 #include "../NetworkTask.hpp"
 
-template <typename DispatcherName, typename Utils>
+template <typename Utils>
 class INetworkTaskDispatcher
 {
-public:
-    using Handler = PacketResult(DispatcherName::*)(NetworkTask*, Utils&);
-private:
+    // using Handler = PacketResult(DispatcherName::*)(NetworkTask*, Utils&);
+    // static constexpr uint32_t MaxSize = ChangeToUINT(PacketType::LAST_DUMMY);
+    // std::array<Handler, MaxSize> handlers;
 
-    static constexpr uint32_t MaxSize = ChangeToUINT(PacketType::LAST_DUMMY);
-    std::array<Handler, MaxSize> handlers;
-    PacketResult NULL_METHOD(NetworkTask* task, Utils& utils) 
-    { 
-        task.pk->PrintInformation();
-        task.pk->ClearBuffer();
-        return PacketResult::CALL_NULL_METHOD;
-    }
+    // PacketResult NULL_METHOD(NetworkTask* task, Utils& utils) 
+    // { 
+    //     task->pk.PrintInformation();
+    //     task->pk.ClearBuffer();
+    //     return PacketResult::CALL_NULL_METHOD;
+    // }
 protected:
 
     bool isInitialized;
-    bool EmplaceProcess(uint32_t ID, Handler handler)
-    {
-        if (ID >= MaxSize) return false;
-        handlers[ID] = handler;
-        return true;
-    }
+    // bool EmplaceProcess(uint32_t ID, Handler handler)
+    // {
+    //     if (ID >= MaxSize) return false;
+    //     handlers[ID] = handler;
+    //     return true;
+    // }
 
 public:  
     INetworkTaskDispatcher(): isInitialized(false)
     {
-        handlers.fill(&DispatcherName::NULL_METHOD);
+        //handlers.fill(&DispatcherName::NULL_METHOD);
     }
     virtual ~INetworkTaskDispatcher()
     {
-        handlers.fill(&DispatcherName::NULL_METHOD);
+        //handlers.fill(&DispatcherName::NULL_METHOD);
     }
     virtual bool Initialize() = 0;
 
-    PacketResult Dispatch(uint32_t taskID, NetworkTask* task, Utils& utils)
-    {
-        if (task == nullptr || taskID >= MaxSize || handlers[taskID] == nullptr) return NULL_METHOD(task, utils);
-        if (task->pk->GetResult() != PacketResult::Try) return task->pk->GetResult();
-        return (static_cast<DispatcherName*>(this)->*handlers[taskID])(task, utils);
-    }
+    virtual PacketResult Dispatch(uint32_t taskID, NetworkTask* task, Utils& utils) = 0;
+    // {
+    //     if (task == nullptr || taskID >= MaxSize || handlers[taskID] == nullptr) return NULL_METHOD(task, utils);
+    //     if (task->pk.GetResult() != PacketResult::Try) return task->pk.GetResult();
+    //     return (static_cast<DispatcherName*>(this)->*handlers[taskID])(task, utils);
+    // }
 };
 #endif

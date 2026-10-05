@@ -1,5 +1,9 @@
 #include "BaseServer.hpp"
 
+
+uint32_t MAX_SEND_COUNT = 60;
+socklen_t ADDR_LEN = sizeof(sockaddr_in);
+
 bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
 {
     if (isAlive) return true;
@@ -103,7 +107,7 @@ bool BaseServer::MakeEPOLL()
 
 bool BaseServer::Initialize(const char* serverAddr)
 {
-    if (!pkPool.Initialize()) 
+    if (!taskPool.Initialize())
     {
         return false;
     }
@@ -135,6 +139,7 @@ void BaseServer::Start()
     managers.Start("Manager");
     recverPool.Start("Recv Pool");
     senderPool.Start("Send Pool");
+    broadcastPool.Start("Broadcast");
     taskWorkerComponent.Start();
 }
 void BaseServer::Stop() 
@@ -142,6 +147,7 @@ void BaseServer::Stop()
     taskWorkerComponent.Stop();
     recverPool.Stop("Recv Pool");
     senderPool.Stop("Send Pool");
+    broadcastPool.Stop("Broadcast");
     managers.Stop("Managers");   
 
     epoll_pool.clear();
@@ -159,52 +165,55 @@ bool ServerAgent::Initialize(const char* bindAddr)
     return true;
 }
 
-void ServerAgent::InputCommand()
+
+void ServerAgent::CommandAgent()
+{
+    if (command == "exit" || command == "quit")
+    {
+        std::cout << "Start Closing server..." << std::endl;
+        isRunning = false;
+    }
+    else if (command == "open")
+    {
+        std::cout << "Open Recv gate..." << std::endl;
+        server->OpenRecvGate();
+    }
+    else if (command == "close")
+    {
+        std::cout << "Close Recv gate..." << std::endl;
+        server->CloseRecvGate();
+    }
+
+    else if (command == "state")
+    {
+        std::cout  
+            << "Gate State(Open = 0): " << server->IsRecvGateClose() << '\n'
+            << "Current Sessions: " << server->GetSessionCount() << "\n"
+            << "Public Server Flag(Public: 0): " << server->IsPrimateServer()
+            << std::endl; 
+    }
+    else if (command == "sessiondelete")
+    {
+        std::cout << "Delete All Session..." << std::endl;
+        server->CloseRecvGate();
+        server->DeleteAllSession();
+        server->OpenRecvGate();
+    }
+    else
+    {
+        std::cout << "Undefined command. (Type status, exit)" << std::endl;
+    }
+}
+void ServerAgent::CommandLoop()
 {
     //std::cout<< "You should press Ctrl + C to quit this runfile." << std::endl;
-    std::string command;
     while (isRunning)
     {
         std::cout << "Server# ";
         std::cin >> command;
-
-
-        if (command == "exit" || command == "quit")
-        {
-            std::cout << "Start Closing server..." << std::endl;
-            isRunning = false;
-        }
-        else if (command == "open")
-        {
-            std::cout << "Open Recv gate..." << std::endl;
-            server->OpenRecvGate();
-        }
-        else if (command == "close")
-        {
-            std::cout << "Close Recv gate..." << std::endl;
-            server->CloseRecvGate();
-        }
-
-        else if (command == "state")
-        {
-            std::cout  
-                << "Gate State(Open = 0): " << server->IsRecvGateClose() << '\n'
-                << "Current Sessions: " << server->GetSessionCount() << "\n"
-                << "Public Server Flag(Public: 0): " << server->IsPrimateServer()
-                << std::endl; 
-        }
-        else if (command == "sessiondelete")
-        {
-            std::cout << "Delete All Session..." << std::endl;
-            server->CloseRecvGate();
-            server->DeleteAllSession();
-            server->OpenRecvGate();
-        }
-        else
-        {
-            std::cout << "Undefined command. (Type status, exit)" << std::endl;
-        }
+        CommandAgent();
         ThreadUtil::SleepMs(1000);
     }
 
 }
+
