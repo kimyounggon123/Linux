@@ -40,9 +40,14 @@ void SessionManager::DeleteSessionLoop()
         if (session != nullptr) // && session->GetRefCount() == 0) 
         {
             uint32_t ID = session->GetID();
+            if (DebugFlag) 
+            {
+                std::string banMark = session->IsBanned() ? "True" : "False";
+                printf("[SessionManager] Erase Session %d (Banned: %s)\n", ID, banMark.c_str());
+            }
             DeleteSessionInBasicMap(session->GetID());
             temp.erase(it);
-            LogTool::Log("SessionManager", "Erase ID " + std::to_string(ID));
+            //LogTool::Log("SessionManager", "Erase ID " + std::to_string(ID));
         }
         else it++;
     }
@@ -58,9 +63,11 @@ bool SessionManager::AddSessionInBasicMap(std::unique_ptr<BasicSession> session_
     if (session_ptr == nullptr) return false;
     int id = nextID.load();
     session_ptr->SetID(id);
-    allSessions.AddElement(session_ptr->GetID(), std::move(session_ptr));
-    nextID.fetch_add(1);
-    return true;
+    
+    bool complete = allSessions.AddElement(session_ptr->GetID(), std::move(session_ptr));
+    if (complete) nextID.fetch_add(1);
+    if (DebugFlag) printf("[SessionManager] Add Session %d\n", id);
+    return complete;
 }
 
 TokenValue SessionManager::GenerateUDPToken()
@@ -91,7 +98,12 @@ bool SessionManager::PendDelete(BasicSession* session)
     if (session == nullptr) return false;
     session->PendDeleting();
     PendDeleteExtraProcess(session);
-    deletedSessionList.Push(session);   
+    deletedSessionList.Push(session);
+    if (DebugFlag) 
+    {
+        std::string banMark = session->IsBanned() ? "True" : "False";   
+        printf("[SessionManager] Session %d pend deleting (Banned, %s)\n", session->GetID(), banMark.c_str());
+    }
     return true;
 }
 bool SessionManager::PendDelete(const uint32_t id)

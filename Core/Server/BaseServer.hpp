@@ -13,6 +13,11 @@
 #include "NetworkTaskWorkerComponent.hpp"
 #include "ServerPortAddrInfo.hpp"
 
+#include "../Utils/Debugger/Timepoint.hpp"
+#include "../Utils/Debugger/Log.hpp"
+#include "../Utils/Debugger/GUI.hpp"
+#include "../Utils/Input/TerminalInput.hpp"
+
 #define MAX_EVENTS 128 // 한 번에 처리할 최대 이벤트 개수. 루프 당 유저 수가 아니라 루프 당 패킷 처리 수이다.
 
 
@@ -56,16 +61,14 @@ protected:
 
     ProtocolType protocol;
     int domain;
-    bool primateServerFlag;
+    bool privateServerFlag;
     
     uint16_t port;
     int sock;
     sockaddr_in addr;
 
-    NetworkTaskPool taskPool;
-    BroadcastTaskPool broadPool;
     SessionManager sessionManager;
-    NetworkTaskWorkerComponent taskWorkerComponent;
+    NetworkTaskWorkerComponent taskWorkerComponent; // process & pipe
 
     CoreServices services;
 
@@ -78,20 +81,21 @@ protected:
 
     std::vector<std::unique_ptr<EPOLL_DATA_REUSEPORT>> epoll_pool; 
     ManagerThread managers;
-
+    
     bool MakeSocket(const char* serverAddr = LOCALHOST);
     bool MakeEPOLL();
     virtual bool MakeSessionWorkers() = 0;
     virtual bool MakeTaskWorkers() = 0;
 
 public:
-    BaseServer(int domain, ProtocolType protocol, bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats):
-        domain(domain), protocol(protocol), primateServerFlag(primateServerFlag), useHeartbeats(useHeartbeats), isRecvGateClose(false),
+    BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats):
+        domain(domain), protocol(protocol), privateServerFlag(privateServerFlag), useHeartbeats(useHeartbeats), isRecvGateClose(false),
         port(port), 
         threadPoolCount(threadPoolCount), sock(-1), addr{},
-        taskPool(9000, 1000), broadPool(100, 1000), managers(),
+        managers(),
         taskWorkerComponent(threadPoolCount, 200, 200, 200),
-        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), &taskPool, &broadPool, &sessionManager)
+        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), 
+        taskWorkerComponent.GetNetworkTaskPool(), taskWorkerComponent.GetBroadcastTaskPool(), &sessionManager)
         //dispatcher(services, ComponentConnections{db.GetConnection(), aoi.GetConnection()})
     {}
     BaseServer(const BaseServer&) = delete;
@@ -104,12 +108,19 @@ public:
 
     void OpenRecvGate() {isRecvGateClose = false;}
     void CloseRecvGate() {isRecvGateClose = true;}
-    bool IsPrimateServer() {return primateServerFlag;}
+    bool IsPrivateServer() {return privateServerFlag;}
     bool IsRecvGateClose() {return isRecvGateClose;}
+    const ProtocolType GetProtocolType() const {return protocol;}
+
+    void WashAllPipe() {taskWorkerComponent.WashAllPipe();}
 
     // session manager
     size_t GetSessionCount() {return sessionManager.GetSessionCount();}
     void DeleteAllSession() {sessionManager.PendDeleteAllSession();}
+
+    // Pipe / Source Pool Control
+    void WashNetworkTaskPipeAndRefill();
+    void WashBroadcastTaskPipeAndRefill();
 
     bool Initialize(const char* bindAddr = LOCALHOST);
     virtual void Start();
@@ -125,17 +136,38 @@ class ServerAgent
     // epoll instance
     std::unique_ptr<BaseServer> server;
 
-    std::string command;
+    // UI objects
+    bool isCommandTyping;
+    TerminalInput input;
+
+    Canvas logpage;
+    uint16_t currLogIndex;
+    std::vector<Window::UI*> logList;
+    Window::UI* isPublicFlag;
+    Window::UI* protocolType;
+    Window::UI* recvGateFlag;
+    Window::UI* currClientNum;
+
+    void UpdateFlagData();
+
+    Window::UI* commandUI;
+    void SetDebugPage();
+
+    void AddLogLine(const std::string& logTitle, const std::string& log);
+
+    void InputCommand();
     virtual void CommandAgent();
+
 public:
-    ServerAgent(std::unique_ptr<BaseServer>&& ptr): isRunning(true), server(std::move(ptr)) {}
-    virtual ~ServerAgent() {}
+    ServerAgent(std::unique_ptr<BaseServer> ptr, Position resoultion);
+    virtual ~ServerAgent();
 
     bool Initialize(const char* bindAddr = LOCALHOST);
     void Start(){server->Start();}
     void CommandLoop();
     void Stop() {server->Stop();}
 };
+
 #endif
 
 /*

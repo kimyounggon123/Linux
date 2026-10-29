@@ -69,9 +69,14 @@ bool UDPServer::SessionReader::ReadLogic()
     buffer.OnWrite(str_len);
     Endpoint point = {clientAddr};
     UDPSession* session = udpManager.FindUDP(point);
-    if (session == nullptr) 
+    if (session == nullptr) // 이 if문은 위험할 수 있음.
     {
         session = MakeSession();
+    }
+    if (session->IsBanned())
+    {
+        DeleteSession(session);
+        return false;
     }
     
     session->SetEndPoint(clientAddr); // 임시 테스트용
@@ -168,7 +173,7 @@ void UDPServer::SessionWriter::Work()
     {
         if (!core.sendPipePool->PopChunk(shardID, taskList)) 
         {
-            return;
+            continue;
         }
 
         for (auto it = taskList.begin(); it != taskList.end(); it++)
@@ -197,7 +202,6 @@ void UDPServer::SessionWriter::Work()
                     // 다시 시도 가능
                 }
             }
-            task->RecordSendTime();
 
             //task.ShowTimeStamp(false);   
             core.taskPool->Release(task);
@@ -213,7 +217,7 @@ void UDPServer::Broadcaster::Work()
     {
         if (!core.broadcastPipePool->PopChunk(shardID, broadcastList)) 
         {
-            return;
+            continue;
         }
 
         BasicSession* base = nullptr;

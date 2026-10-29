@@ -145,18 +145,26 @@ public:
 	}
 
 	const size_t GetCapacity() const {return safe_containor.capacity();}
+	const size_t GetCurrSize() 
+	{
+		std::lock_guard<std::mutex> lock(cont_mtx);
+		return safe_containor.size();
+	}
 };
 
 template <typename T>
 class ThreadSafeStack
 {
+	uint32_t capacity;
 	std::stack<T> safe_stack;
 	std::mutex stack_mtx;
 	std::condition_variable stack_cv;
 	unsigned long timeout_ms;
 
 public:
-	ThreadSafeStack(unsigned long timeout = INFINITE) : timeout_ms(timeout) {}
+	ThreadSafeStack(uint32_t capacity = 1000, unsigned long timeout = INFINITE) :
+		capacity(capacity), timeout_ms(timeout) 
+	{}
 	~ThreadSafeStack() = default;
 
 	// 복사 스타일
@@ -164,6 +172,7 @@ public:
 	{
 		{
 			std::lock_guard<std::mutex> lock(stack_mtx);
+			if (safe_stack.size() == capacity) return;
 			safe_stack.push(input);
 		}
 		stack_cv.notify_one();
@@ -175,6 +184,7 @@ public:
 	{
 		{
 			std::lock_guard<std::mutex> lock(stack_mtx);
+			if (safe_stack.size() == capacity) return;
 			safe_stack.push(input);
 		}
 		stack_cv.notify_one();
@@ -267,13 +277,15 @@ public:
 template<typename T>
 class ThreadSafeQueue {
 
+	uint32_t capacity;
 	std::queue<T> safe_queue;
 	std::mutex queue_mtx;
 	std::condition_variable queue_cv;
 	unsigned long timeout_ms;
 
 public:
-	ThreadSafeQueue(unsigned long timeout_ms = INFINITE) : timeout_ms(timeout_ms) {}
+	ThreadSafeQueue(uint32_t capacity = 1000, unsigned long timeout_ms = INFINITE) : 
+		capacity(capacity), timeout_ms(timeout_ms) {}
 	~ThreadSafeQueue() = default;
 
 	// 복사 버전
@@ -281,6 +293,7 @@ public:
 	{
 		{
 			std::lock_guard<std::mutex> lock(queue_mtx);
+			if (safe_queue.size() == capacity) return;
 			safe_queue.push(std::move(input));
 		}
 		queue_cv.notify_one();
@@ -291,6 +304,7 @@ public:
 	{
 		{
 			std::lock_guard<std::mutex> lock(queue_mtx);
+			if (safe_queue.size() == capacity) return;
 			safe_queue.push(std::move(input));
 		}
 
@@ -382,7 +396,6 @@ public:
 	}
 };
 
-
 template <typename T>
 using LockStack = ThreadSafeStack<T>;
 template <typename T>
@@ -392,14 +405,16 @@ template <typename T>
 class ThreadSafePool
 {
 	std::vector<std::unique_ptr<T>> owner;
-	ThreadSafeStack<T*> pool;
-
+	ThreadSafeContainor<T*> pool;
 public:
-	ThreadSafePool(unsigned int timeout_ms = INFINITE) : pool(timeout_ms)
-	{}
+	ThreadSafePool(uint32_t maxSize, unsigned int timeout_ms = INFINITE) : pool(maxSize, timeout_ms)
+	{
+		owner.reserve(maxSize);
+	}
 	~ThreadSafePool()
 	{
-		Clear();
+		pool.Clear();
+		owner.clear();
 	}
 
 	// initialize
@@ -407,60 +422,19 @@ public:
 	{
 		if (!element) return false;
 		T* ptr = element.get();
-		pool.push(ptr);
-		owner.push_back(std::move(element));
-		return true;
-	}
-
-	bool Push(T* ret)
-	{
-		if (!ret) return false;
-		pool.push(ret);
-		return true;
-	}
-	bool Pop(T*& get)
-	{
-		return pool.pop(get);
-	}
-
-	size_t GetPoolSize() { return owner.size(); }
-
-	bool isEmpty() { return pool.isEmpty(); }
-
-	void Clear()
-	{
-		pool.Clear();
-		owner.clear();
-	}
-
-};
-template <typename T>
-using LockPool = ThreadSafePool<T>;
-
-template <typename T>
-class ThreadSafePoolChunkModel
-{
-	std::vector<std::unique_ptr<T>> owner;
-	ThreadSafeContainor<T*> pool;
-
-public:
-	ThreadSafePoolChunkModel(uint32_t maxSize, unsigned int timeout_ms = INFINITE) : pool(maxSize, timeout_ms)
-	{
-		owner.reserve(maxSize);
-	}
-	~ThreadSafePoolChunkModel()
-	{
-		pool.Clear();
-		owner.clear();
-	}
-
-	bool AddElement(std::unique_ptr<T>&& element)
-	{
-		if (!element || owner.size() >= owner.capacity()) return false;
-		T* ptr = element.get();
 		pool.Push(ptr);
 		owner.push_back(std::move(element));
 		return true;
+	}
+
+	void Push(T* ret)
+	{
+		if (!ret) return;
+		pool.Push(ret);
+	}
+	bool Pop(T*& get)
+	{
+		return pool.Pop(get);
 	}
 
 	void PushChunk(std::vector<T*>& tailDatalist,  size_t maxChunkSize)
@@ -472,6 +446,73 @@ public:
 	{
 		return pool.PopChunk(dataList, maxChunkSize);
 	}	
+
+	void Refill()
+	{
+		pool.Clear();
+		for (auto it = owner.begin(); it != owner.end(); it++)
+		{
+			T* ptr = (*it).get();
+			if (ptr == nullptr) return;
+			pool.Push(ptr);
+		}
+	}
+
+
+	bool isEmpty() { return pool.isEmpty(); }
+	const size_t GetPoolSize() const { return owner.size(); }
+	const size_t GetCapacity() const {return owner.capacity();}
+	const size_t GetCurrSize() {return pool.GetCurrSize();}
+};
+template <typename T>
+using LockPool = ThreadSafePool<T>;
+
+template <typename T>
+class ThreadSafePoolStackModel
+{
+	std::vector<std::unique_ptr<T>> owner;
+	ThreadSafeStack<T*> pool;
+
+public:
+	ThreadSafePoolStackModel(uint32_t maxSize, unsigned int timeout_ms = INFINITE) : pool(maxSize, timeout_ms)
+	{
+		owner.reserve(maxSize);
+	}
+	~ThreadSafePoolStackModel()
+	{
+		pool.Clear();
+		owner.clear();
+	}
+
+	bool AddElement(std::unique_ptr<T>&& element)
+	{
+		if (!element || owner.size() >= owner.capacity()) return false;
+		T* ptr = element.get();
+		pool.push(ptr);
+		owner.push_back(std::move(element));
+		return true;
+	}
+
+	void Push(T* ret)
+	{
+		if (!ret) return;
+		pool.push(ret);
+	}
+	bool Pop(T*& get)
+	{
+		return pool.pop(get);
+	}
+
+	void Refill()
+	{
+		pool.Clear();
+		for (auto it = owner.begin(); it != owner.end(); it++)
+		{
+			T* ptr = (*it).get();
+			if (ptr == nullptr) return;
+			pool.push(ptr);
+		}
+	}
 
 	const size_t GetCapacity() const {return owner.capacity();}
 };
@@ -589,11 +630,12 @@ class CachePool
             caches.pop_back();
             return cache;
         }
+
+		const size_t GetCurrSize() const {return caches.size();}
     };
 
-    ThreadSafePoolChunkModel<T> pool;
+    ThreadSafePool<T> pool;
     inline static thread_local Cache localCache;
-	//static thread_local Cache localCache;
 
     // cache가 비어있을 경우 다시 채우기
     void FillLocalCache()
@@ -606,7 +648,7 @@ class CachePool
         pool.PushChunk(localCache.caches, localCache.Flush);
     }
 public:
-    CachePool(uint32_t maxPoolSize = 100, uint32_t timeout_ms = INFINITE):
+    CachePool(uint32_t maxPoolSize = 128, uint32_t timeout_ms = INFINITE):
         pool(maxPoolSize, timeout_ms)
     {}
     ~CachePool() {}
@@ -633,6 +675,15 @@ public:
         if (localCache.IsFull()) EmptyLocalCache();
         return localCache.Push(element);   
     }
+
+	void Refill() 
+	{
+		if (pool.GetCurrSize() != 0) return;
+		pool.Refill();	
+	}
+
+	const size_t GetPoolCapacity() const {return pool.GetCapacity();} 
+	const size_t GetCurrCacheSize() const {return localCache.GetCurrSize();}
 };
 
 
@@ -647,12 +698,12 @@ private:
 
 public:
     // poolSize는 반드시 2^n 크기로 잡으세요.
-    PipePool(uint32_t poolSize = 8, size_t waitMs = 200)
+    PipePool(uint32_t poolSize = 8, uint32_t pipeCapacity = 1000, size_t waitMs = 200)
     {
         std::unique_ptr<Pipe> pipe = nullptr;
         for (uint32_t i = 0; i < poolSize; i++)
         {
-            pipe = std::make_unique<Pipe>(waitMs);
+            pipe = std::make_unique<Pipe>(pipeCapacity, waitMs);
             pipePool.AddElement(std::move(pipe));
         }
     }
@@ -689,6 +740,25 @@ public:
         if (pipe == nullptr) return false;
         return pipe->dequeue_chunk(chunk, maxSize);
     }
+
+	void WashPipe(const uint32_t key)
+	{
+		Pipe* pipe = GetPipe(key);
+		if (pipe == nullptr) return;
+		pipe->Clear();
+	}
+	void WashAllPipe()
+	{
+		std::vector<Pipe*>& vec = pipePool.GetPool();
+		for (Pipe* pipe : vec)
+		{
+			if (pipe == nullptr) continue;
+			pipe->Clear();
+		}
+	}
+
+	const size_t GetPoolSize() const {return pipePool.GetPoolSize();}
+
 };
 
 /*

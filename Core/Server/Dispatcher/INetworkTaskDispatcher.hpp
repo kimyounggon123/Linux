@@ -39,7 +39,7 @@ public:
     }
     virtual bool Initialize() = 0;
 
-    virtual PacketResult Dispatch(uint32_t taskID, NetworkTask* task, Utils& utils) = 0;
+    virtual Packet::Result Dispatch(uint32_t taskID, NetworkTask* task, Utils& utils) = 0;
     // {
     //     if (task == nullptr || taskID >= MaxSize || handlers[taskID] == nullptr) return NULL_METHOD(task, utils);
     //     if (task->pk.GetResult() != PacketResult::Try) return task->pk.GetResult();

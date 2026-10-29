@@ -57,28 +57,11 @@ public:
         pool.clear();
     }
 
-    void Start(const std::string& where = "None")
-    {
-        for (auto it = pool.begin(); it != pool.end(); it++)
-        {
-            BasicThreadPoolElement* ptr = (*it).get();
-            if (ptr == nullptr) 
-            {
-                continue;
-            }
-            ptr->Start(where);
-        }
-    }
+
     bool AddElement(std::unique_ptr<BasicThreadPoolElement> worker);
+    void Start(const std::string& where = "None");
+    void Stop(const std::string& where = "None");
     const size_t Size() const {return pool.size();} 
-    void Stop(const std::string& where = "None")
-    {
-        for (auto it = pool.begin(); it != pool.end(); it++)
-        {
-            BasicThreadPoolElement* ptr = (*it).get();
-            ptr->Stop(where);
-        }
-    }
 };
 
 #endif

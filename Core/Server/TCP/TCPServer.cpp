@@ -10,6 +10,7 @@ void TCPServer::SessionReader::Work()
             ThreadUtil::SleepMs(ThreadUtil::Sec);
             continue;
         }
+
         // 3. 이벤트 발생 대기 (무한 대기)
         // event_count = 데이터를 보낸 사람 수
         int event_count = epoll_wait(epoll_data->epfd, epoll_data->events, MAX_EVENTS, ThreadUtil::Sec);
@@ -44,6 +45,12 @@ void TCPServer::SessionReader::Work()
                     continue;
                 }
 
+                if (session->IsBanned())
+                {
+                    DeleteSession(session);
+                    continue;
+                }
+
                 if (session->IsPendDelete()) continue;
 
                 // 1. ET Style
@@ -74,27 +81,47 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
     RecvBuffer& buffer = session->GetRecvBuffer();
     if (buffer.GetVoidSpace() < Packet::MAX_SIZE) buffer.MoveDataFront();
     int str_len = read(session->GetSocket(), buffer.GetBufferToRead(), buffer.GetVoidSpace());
-    if (str_len == -1)
-    {
-        //std::cout << "errno: " << errno <<  std::endl;
-        // 넌블로킹 소켓일 때 "지금 당장 읽을 데이터 없음" 에러는 무시
-        if (errno == EAGAIN || errno == EWOULDBLOCK)  return false;
-                            
-        // 그 외의 진짜 에러는 끊긴 것으로 처리
-        str_len = 0; 
-    }
-
-    // 연결 종료 요청
-    if (str_len == 0) 
-    { 
-        DeleteSession(session);
-        retval = false;
-    }
-    else 
+    if (str_len > 0)
     {
         buffer.OnWrite(str_len);
         retval = DeserializeBuffer(session);
-        //write(current_fd, session->send_buffer.buffer, (BUFFERSIZE + 1));
+    }
+
+    // 연결 종료 요청
+    else if (str_len == 0) 
+    { 
+        //std::cout << "errno: " << errno << "(buffer space)" << buffer.GetVoidSpace() << std::endl;
+        if (buffer.GetVoidSpace() != 0)  // client close her exe
+        {
+            DeleteSession(session);
+        }
+        else session->IncreaseBanCount(); // session buffer is full
+        retval = false;
+    }
+
+    else
+    {
+        // str_len == -1
+        const int err = errno;
+
+        if (err == EAGAIN || err == EWOULDBLOCK)
+        {
+            // 현재 읽을 데이터가 없음. 연결 유지
+            return false;
+        }
+
+        if (err == EINTR)
+        {
+            // 시그널로 인해 시스템 호출이 중단됨
+            return false; // 다음 이벤트에서 재시도하는 구조인 경우
+        }
+
+        // 그 외의 실제 오류
+        std::cerr << "read failed: errno=" << err
+                << ", " << strerror(err) << '\n';
+
+        DeleteSession(session);
+        retval = false;
     }
     return retval;
 }
@@ -146,7 +173,7 @@ void TCPServer::SessionReader::MakeSession()
         services.sessionManager->PendDelete(session_ptr);
         return;
     }
-    std::cout << "New client connected(socket_id): " << clnt_sock <<  std::endl;
+    //std::cout << "New client connected(socket_id): " << clnt_sock <<  std::endl;
 }
 
 void TCPServer::SessionReader::DeleteSession(TCPSession* session)
@@ -160,7 +187,11 @@ void TCPServer::SessionReader::DeleteSession(TCPSession* session)
 NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
 {
     NetworkTask* task = services.taskPool->Acquire();
-    if (task == nullptr) return nullptr;
+    if (task == nullptr) 
+    {
+        return nullptr;
+    }
+    task->recvPoint.StartRecording();
 
     // 현재 버퍼에 남아있는 데이터의 총 크기 계산
     // 2. 역직렬화 시도
@@ -195,7 +226,6 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
     else
     {
         // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
-        //std::cout << "Success!" << std::endl;
         int PK_LENGTH = pk.GetSerializedSize();
         buffer.OnRead(PK_LENGTH);
     }
@@ -216,6 +246,8 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
         task->StartTask(ElementStage::Send, session);
         services.processPipePool->Push(session->GetID(), task); 
         session->UpdateHeartbeat();
+
+        //std::cout << "Task Making Success!" << std::endl;
     }  
     return true;
 }
@@ -226,7 +258,7 @@ void TCPServer::SessionWriter::Work()
     {
         if (!services.sendPipePool->PopChunk(shardID, taskList, MAX_SEND_COUNT)) 
         {
-            return;
+            continue;
         }
         // 패킷 꺼내오기
         for (auto it = taskList.begin(); it != taskList.end();)
@@ -261,13 +293,16 @@ void TCPServer::SessionWriter::Work()
                         buffer.PushFrontRange(retval);
                     }
                 }
-                //std::cout << "send return: " << retval << std::endl;
-                task->RecordSendTime();
 
-                //element.ShowTimeStamp(false); 
+                task->sendPoint.EndRecording();
+
+
+                //std::cout << "Send complete!" <<std::endl;
                 services.taskPool->Release(task);
                 it++;
 
+                recvDebugger.AddTimepoint(task->recvPoint);
+                sendDebugger.AddTimepoint(task->sendPoint);
             } 
             else 
             {
@@ -287,9 +322,8 @@ void TCPServer::Broadcaster::Work()
     {
         if (!services.broadcastPipePool->PopChunk(shardID, broadcastList, MAX_SEND_COUNT)) 
         {
-            return;
+            continue;
         }    
-
 
         BasicSession* base = nullptr;
         TCPSession* tcpSession = nullptr;

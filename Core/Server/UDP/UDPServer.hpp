@@ -17,8 +17,8 @@ class UDPServer : public BaseServer
         struct sockaddr_in clientAddr;
         RecvBuffer buffer;
 
-
         bool& isRecvGateClose;
+
         // while loop method    
         void Work() override;
 
@@ -28,6 +28,7 @@ class UDPServer : public BaseServer
         void DeleteSession(UDPSession* session);
         bool DeserializeBuffer(UDPSession* session);
         NetworkTask* MakePacketFromBuffer();
+
     public:
         SessionReader(uint32_t ID , int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
                 CoreServices& core,  SessionManagerUDP& udpManager, bool& isRecvGateClose): 

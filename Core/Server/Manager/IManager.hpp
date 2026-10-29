@@ -3,10 +3,12 @@
 
 #include "../../Utils/Thread/ThreadPool.hpp"
 #include "../../Utils/Containor/ThreadSafeContainor.hpp"
-#include "../../Utils/Log.hpp"
+#include "../../Utils/Debugger/Log.hpp"
 
 class IManager
 {
+protected:
+    const bool DebugFlag = true;
 public:
     IManager() = default;
     virtual ~IManager() = default;

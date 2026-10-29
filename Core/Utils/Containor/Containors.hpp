@@ -84,14 +84,15 @@ public:
         return true;
     }
 
-
-
     T* GetElement(uint32_t hashKey)
     {
         if (pool.empty()) return nullptr;
         uint32_t key = hashKey & bitMask;
         return pool[key]; 
     }
+
+    const size_t GetPoolSize() const {return pool.size();}
+    std::vector<T*>& GetPool() {return pool;}
 };
 
 // map을 이용.
@@ -142,7 +143,7 @@ public:
     }
 
     std::vector<T*>& GetObjects() {return objs;}
-    size_t GetSize() {return objs.size();}
+    size_t GetSize() const {return objs.size();}
 };
 
 template <typename T, size_t ChunkSize>

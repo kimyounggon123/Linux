@@ -54,15 +54,15 @@ protected:
     void Dispatch() 
     {
         if (!services.processPipePool->PopChunk(shardID, tasks, 32)) return;
-
+        
         Packet::Result result = Packet::Result::Try;
 
         for (auto* task : tasks)
         {
+            task->recvPoint.EndRecording();
+
             Packet& pk = task->pk;
-            task->RecordProcessStartTime(); // 로직 시간 측정
-            result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리
-            task->RecordProcessEndTime(); // 로직 시간 측정                
+            result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리             
             
             if (task->nextStage == ElementStage::Send) // 일반적인 패킷 처리
             {
@@ -72,6 +72,8 @@ protected:
             {
                 services.taskPool->Release(task);
             }
+
+            task->sendPoint.StartRecording();
         }
         tasks.clear();
     }

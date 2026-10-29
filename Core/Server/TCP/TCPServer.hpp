@@ -23,9 +23,8 @@ protected:
         void DeleteSession(TCPSession* session);
         bool DeserializeBuffer(TCPSession* session);
         NetworkTask* MakePacketFromBuffer(RecvBuffer& buffer);
-
-    protected:
         CoreServices& services;
+
     public:
         SessionReader(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll, CoreServices& services, bool useHeartbeats, bool& isRecvGateClose):
             BasicThreadPoolElement(ID),
@@ -41,8 +40,8 @@ protected:
         std::vector<NetworkTask*> taskList;
 
         void Work() override; 
-    protected:
         CoreServices& services;
+        
     public:
         SessionWriter(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll,  CoreServices& services): 
             BasicThreadPoolElement(ID),

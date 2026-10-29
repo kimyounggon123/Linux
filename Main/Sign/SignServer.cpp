@@ -4,16 +4,16 @@
 bool SignServer::MakeTaskWorkers()
 {
     if (!dispatcher.Initialize()) return false;
-    if (!DBconnection.MakeSocket(LOCALHOST)) 
-    {
-        std::cout << "DBconnection MakeSocket Error" << std::endl;
-        return false;
-    }
-    if (!DBconnection.MakeWorkers()) 
-    {
-        std::cout << "MakeWorkers Error" << std::endl;
-        return false;
-    }
+    // if (!DBconnection.MakeSocket(LOCALHOST)) 
+    // {
+    //     std::cout << "DBconnection MakeSocket Error" << std::endl;
+    //     return false;
+    // }
+    // if (!DBconnection.MakeWorkers()) 
+    // {
+    //     std::cout << "MakeWorkers Error" << std::endl;
+    //     return false;
+    // }
 
     std::unique_ptr<SignTaskWorker> worker = nullptr;
     for (uint32_t i = 0; i < threadPoolCount * 2; i++)
@@ -27,11 +27,11 @@ bool SignServer::MakeTaskWorkers()
 
 void SignServer::Start()
 {
-    DBconnection.Start();
+    //DBconnection.Start();
     BaseServer::Start();
 }
 void SignServer::Stop() 
 {
     BaseServer::Stop();
-    DBconnection.Stop();
+    //DBconnection.Stop();
 }

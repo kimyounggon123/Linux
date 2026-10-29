@@ -29,8 +29,6 @@ class SignDispatcher : public INetworkTaskDispatcher<SignUtils>
         handlers[ID] = handler;
         return true;
     }
-
-
     Packet::Result LogIn(NetworkTask* task, SignUtils& utils);
 
 public:  

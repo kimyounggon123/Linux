@@ -11,19 +11,10 @@ class ManagerThread : public BasicThreadPoolElement
 
     void Work() override;
 public:
-    ManagerThread() : BasicThreadPoolElement(0) {}
-    ~ManagerThread()
-    {
-        managers.clear();
-        //std::cout << "Manager Thread" << std::endl;
-    }
-    bool AddManager(IManager* manager)
-    {
-        if (manager == nullptr) return false;
-        managers.push_back(manager);
-        return true;
-    }
-    void Clear() {managers.clear();}
+    ManagerThread();
+    ~ManagerThread();
+    bool AddManager(IManager* manager);
+    void Clear();
 };
 
 #endif

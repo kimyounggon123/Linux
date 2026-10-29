@@ -29,7 +29,8 @@ struct IVector2
     bool operator==(const IVector2<T>& other) const { return x == other.x && y == other.y; }
 };
 
-using Vector2Int = IVector2<int>;
+using Vector2Int = IVector2<int32_t>;
+using Vector2UInt = IVector2<uint32_t>;
 using Vector2Float = IVector2<float>;
 
 namespace Vector2Util

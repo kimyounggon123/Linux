@@ -3,13 +3,13 @@
 int main() {
 
 	std::unique_ptr<SignServer> server = std::make_unique<SignServer>(false, 8080, 8);
-	ServerAgent* agent = new ServerAgent(std::move(server));
+	ServerAgent* agent = new ServerAgent(std::move(server), {150, 40});
 	try
 	{
 		if (agent == nullptr) throw "Null object";
     	if (!agent->Initialize("127.0.0.1")) throw "Initialize";
 
-		std::cout<< " ======================== Start ======================== " << std::endl;
+		//std::cout<< " ======================== Start ======================== " << std::endl;
     	agent->Start();
 		agent->CommandLoop();
 		agent->Stop();
@@ -19,7 +19,8 @@ int main() {
 		std::cout << msg << " ERROR" << std::endl;
 	}
 	if (agent != nullptr) delete agent;
-	std::cout << " ======================== End ======================== " << std::endl;
+	//std::cout << " ======================== End ======================== " << std::endl;
+	
 	// Packet pk;
 
 	// pk.PushStringUTF8("hello world!!!!");

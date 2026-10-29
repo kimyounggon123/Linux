@@ -40,22 +40,15 @@ class BasicSession
     // 삭제 플래그
     bool isPendingDelete; 
     std::atomic<uint8_t> banCount;
+
 protected:
     sockaddr_in addr;
 
 public:
-    BasicSession(const ProtocolType& type, const ConnectState& state, const struct sockaddr_in& addr, bool heartbeatEnabled):
-        protocolType(type), currConnectState(state), 
-        ID(0), addr(addr),
-        refCount(0),
-        heartbeatEnabled(heartbeatEnabled),
-        lastHeartbeatTime(std::chrono::steady_clock::now()),
-        isPendingDelete(false), banCount(0)
-    {}
+    BasicSession(const ProtocolType& type, const ConnectState& state, const struct sockaddr_in& addr, bool heartbeatEnabled);
     BasicSession(const BasicSession&) = delete;
     BasicSession& operator=(const BasicSession&) = delete;
-    
-    virtual ~BasicSession() {}    
+    virtual ~BasicSession();
 
     // Getter , Setter
     const uint32_t GetID() const {return ID;}
@@ -79,5 +72,11 @@ public:
     const ConnectState GetConnectState() const {return currConnectState;}
     void SetConnectState(const ConnectState& changeThis) {currConnectState = changeThis;}
 
+    bool IsBanned() const {return banCount.load() == MaxBanCount;}
+    void IncreaseBanCount() 
+    {
+        if (IsBanned()) return;
+        banCount.fetch_add(1);
+    }
 }; 
 #endif

@@ -3,9 +3,10 @@
 
 #include <iostream>
 #include <string>
+#include <cstring>
 namespace LogTool
 {
-    inline constexpr bool isOff = false;
+    inline constexpr bool isOff = true;
 
     inline void Log(const char* where, const char* msg)
     {
@@ -17,4 +18,6 @@ namespace LogTool
         Log(where.c_str(), msg.c_str());
     }
 };
+
+
 #endif

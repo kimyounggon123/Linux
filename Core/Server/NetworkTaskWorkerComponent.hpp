@@ -8,26 +8,40 @@
 
 class NetworkTaskWorkerComponent 
 {
+    NetworkTaskPool taskPool;
+    BroadcastTaskPool broadPool;
+
     ThreadPool processPool;
     NetWorkPipePool requestPipePool;
     NetWorkPipePool responsePipePool;
     BroadcastTaskPipePool broadcastPool; // 따로 Task Pool이 있음.
 public:
-    NetworkTaskWorkerComponent(uint32_t poolSize, size_t waitMsRequest, size_t waitMsResponse, size_t waitMsBroadcast): 
-        requestPipePool(poolSize * 2, waitMsRequest), responsePipePool(poolSize, waitMsResponse), broadcastPool(poolSize, waitMsBroadcast)
-    {}
-    ~NetworkTaskWorkerComponent()
-    {
-        Stop();
-    }
+    NetworkTaskWorkerComponent(uint32_t poolSize, size_t waitMsRequest, size_t waitMsResponse, size_t waitMsBroadcast);
+    ~NetworkTaskWorkerComponent();
 
     bool InsertProcessWorker(std::unique_ptr<BasicThreadPoolElement> worker) { return processPool.AddElement(std::move(worker)); }
+    
+    bool Initialize();
+
+    // Start Thread Process
     void Start() {processPool.Start("Task Worker");}
-    void Stop() {processPool.Stop("Task Worker");}
+    void Stop() { processPool.Stop("Task Worker"); }
+
+    NetworkTaskPool* GetNetworkTaskPool() { return &taskPool;}
+    BroadcastTaskPool* GetBroadcastTaskPool() {return &broadPool;}
 
     NetWorkPipePool* GetRequestPipePool() {return &requestPipePool;}
     NetWorkPipePool* GetResponsePipePool() {return &responsePipePool;}
     BroadcastTaskPipePool* GetBroadcastPipePool() {return &broadcastPool;}
+
+    void WashNetworkRequestPipe();
+    void WashNetworkResponsePipe();
+    void WashNetworkBroadcastPipe();
+
+    void WashNetworkPipes();
+    void WashAllPipe();
+
+
 };  
 
 #endif

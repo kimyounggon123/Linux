@@ -12,8 +12,6 @@ bool SignDispatcher::Initialize()
 
 Packet::Result SignDispatcher::LogIn(NetworkTask* task, SignUtils& utils)
 {
-    //std::cout << "hello" << std::endl;
-
     // NetworkTask toSendDB = task;
     // toSendDB.pk = utils.pkPool->Acquire();
     // if (toSendDB.pk == nullptr) return PacketResult::RESOURCE_FAMINE;
