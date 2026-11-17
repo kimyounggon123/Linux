@@ -11,11 +11,6 @@
 
 
 
-union TaskData
-{
-    Vector2Float pos; 
-};
-
 struct AOITask
 {
     enum class Type
@@ -41,7 +36,7 @@ struct AOITask
 
     union Data
     {
-        Vector2Float pos; 
+        Vector3Float pos; 
     };
 
     uint32_t sessionID; 

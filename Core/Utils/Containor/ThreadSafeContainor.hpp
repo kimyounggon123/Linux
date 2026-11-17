@@ -1,18 +1,10 @@
 #ifndef THREADSAFECONTAINOR_H
 #define THREADSAFECONTAINOR_H
 
-#include <stack>
-#include <queue>
 #include <chrono>
 #include <mutex>
 #include <condition_variable>
-
-#include <vector>
-#include <memory>
-
 #include "Containors.hpp"
-
-#define INFINITE 0xffffffff
 
 template <typename T>
 class ThreadSafeContainor
@@ -36,19 +28,21 @@ public:
 	ThreadSafeContainor(const ThreadSafeContainor&) = delete;
 	ThreadSafeContainor& operator=(const ThreadSafeContainor&) = delete;
 
-	void Push(const T& input) 
+	bool Push(const T& input) 
 	{
 		std::lock_guard<std::mutex> lock(cont_mtx);
 		safe_containor.push_back(input);
 		cont_cv.notify_one();
+		return true;
 	}
 
 	// move 스타일
-	void Push(T&& input)
+	bool Push(T&& input)
 	{
 		std::lock_guard<std::mutex> lock(cont_mtx);
 		safe_containor.push_back(std::move(input));
 		cont_cv.notify_one();
+		return true;
 	}
 
 	void Pop(T& output)
@@ -70,9 +64,9 @@ public:
 		std::swap(safe_containor, toSwap);
 	}
 
-	void PushFrontRange(std::vector<T>&& remainData, size_t sendCounts)
+	bool PushFrontRange(std::vector<T>&& remainData, size_t sendCounts)
 	{
-		if (remainData.size() <= sendCounts) return;
+		if (remainData.size() <= sendCounts) return false;
 
 		// temp vector 생성
 		std::vector<T> temp;
@@ -93,12 +87,13 @@ public:
 			std::make_move_iterator(safe_containor.end())
     	);
 		std::swap(safe_containor, temp);
+		return true;
 	}
 
 	// param으로 받은 vector 내 데이터를 maxChunkSize만큼 여기 vector에 넣음.
-	void PushChunk(std::vector<T>& dataList, size_t maxChunkSize)
+	bool PushChunk(std::vector<T>& dataList, size_t maxChunkSize)
 	{
-		if (dataList.empty() || maxChunkSize == 0) return;
+		if (dataList.empty() || maxChunkSize == 0) return false;
 
 		std::lock_guard<std::mutex> lock(cont_mtx);
 
@@ -112,6 +107,7 @@ public:
 		);
 
 		dataList.resize(dataList.size() - chunk);
+		return true;
 	}
 	
 	
@@ -168,26 +164,28 @@ public:
 	~ThreadSafeStack() = default;
 
 	// 복사 스타일
-	void push(const T& input) 
+	bool push(const T& input) 
 	{
 		{
 			std::lock_guard<std::mutex> lock(stack_mtx);
-			if (safe_stack.size() == capacity) return;
+			if (safe_stack.size() == capacity) return false;
 			safe_stack.push(input);
 		}
 		stack_cv.notify_one();
+		return true;
 	}
 	
 
 	// move 스타일
-	void push(T&& input)
+	bool push(T&& input)
 	{
 		{
 			std::lock_guard<std::mutex> lock(stack_mtx);
-			if (safe_stack.size() == capacity) return;
+			if (safe_stack.size() == capacity) return false;
 			safe_stack.push(input);
 		}
 		stack_cv.notify_one();
+		return true;
 	}
 
 	bool pop(T& output) {
@@ -289,26 +287,28 @@ public:
 	~ThreadSafeQueue() = default;
 
 	// 복사 버전
-	void enqueue(const T& input) 
+	bool enqueue(const T& input) 
 	{
 		{
 			std::lock_guard<std::mutex> lock(queue_mtx);
-			if (safe_queue.size() == capacity) return;
+			if (safe_queue.size() == capacity) return false;
 			safe_queue.push(std::move(input));
 		}
 		queue_cv.notify_one();
+		return true;
 	}
 
 	// move 버전
-	void enqueue(T&& input) 
+	bool enqueue(T&& input) 
 	{
 		{
 			std::lock_guard<std::mutex> lock(queue_mtx);
-			if (safe_queue.size() == capacity) return;
+			if (safe_queue.size() == capacity) return false;
 			safe_queue.push(std::move(input));
 		}
 
 		queue_cv.notify_one();
+		return true;
 	}
 
 	bool dequeue(T& output) 
@@ -332,7 +332,7 @@ public:
 		return true;
 	}
 
-	bool dequeue_chunk(std::vector<T>& output_chunk, size_t max_count = 90)
+	bool dequeue_chunk(std::vector<T>& output_chunk, size_t max_count = 32)
 	{
 		std::unique_lock<std::mutex> lock(queue_mtx);
 
@@ -427,19 +427,19 @@ public:
 		return true;
 	}
 
-	void Push(T* ret)
+	bool Push(T* ret)
 	{
-		if (!ret) return;
-		pool.Push(ret);
+		if (!ret) return false;
+		return pool.Push(ret);
 	}
 	bool Pop(T*& get)
 	{
 		return pool.Pop(get);
 	}
 
-	void PushChunk(std::vector<T*>& tailDatalist,  size_t maxChunkSize)
+	bool PushChunk(std::vector<T*>& tailDatalist,  size_t maxChunkSize)
 	{
-		pool.PushChunk(tailDatalist, maxChunkSize);
+		return pool.PushChunk(tailDatalist, maxChunkSize);
 	}
 
 	bool PopChunk(std::vector<T*>& dataList, uint32_t maxChunkSize)
@@ -493,10 +493,10 @@ public:
 		return true;
 	}
 
-	void Push(T* ret)
+	bool Push(T* ret)
 	{
-		if (!ret) return;
-		pool.push(ret);
+		if (!ret) return false;
+		return pool.push(ret);
 	}
 	bool Pop(T*& get)
 	{
@@ -670,10 +670,10 @@ public:
         return localCache.Pop();
     }
 
-    bool Release(T* element)
+    bool Release(T* element, bool pushToGlobalPool = false)
     {
         if (localCache.IsFull()) EmptyLocalCache();
-        return localCache.Push(element);   
+        return pushToGlobalPool ? pool.Push(element) : localCache.Push(element);   
     }
 
 	void Refill() 
@@ -717,15 +717,13 @@ public:
     {
         Pipe* pipe = GetPipe(key);
         if (pipe == nullptr) return false;
-        pipe->enqueue(push);
-        return true;
+        return pipe->enqueue(push);
     }
     bool Push(const uint32_t key, T&& push)
     {
         Pipe* pipe = GetPipe(key);
         if (pipe == nullptr) return false;
-        pipe->enqueue(std::move(push));
-        return true;
+        return pipe->enqueue(std::move(push));
     }
     bool Pop(const uint32_t key, T& pop)
     {

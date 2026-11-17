@@ -2,7 +2,7 @@
 #define PLAYER_H
 
 #include <chrono>
-#include "../Math/Vectors.hpp"
+#include "../../../../Core/Utils/Math/Vectors.hpp"
 
 class Player
 {
@@ -12,7 +12,7 @@ class Player
     uint32_t worldID; // 소속 있어야 함.
     uint32_t roomID; // 소속 없을 경우 0
 
-    Vector2Float pos;
+    Vector3Float pos;
     std::chrono::steady_clock::time_point lastHeartbeatTime;
 
     bool isPendingDelete; // 삭제 플래그
@@ -45,9 +45,9 @@ public:
     void EnterRoom(uint32_t roomID) {this->roomID = roomID;}
     void QuitRoom() {roomID = 0;}
     
-    const Vector2Float& GetVector2() const {return pos;}
+    const Vector3Float& GetVector2() const {return pos;}
 
-    void Teleport(const Vector2Float& here) {pos = here;}
-    void Move(const Vector2Float& moveUnit) {pos += moveUnit;}
+    void Teleport(const Vector3Float& here) {pos = here;}
+    void Move(const Vector3Float& moveUnit) {pos += moveUnit;}
 };
 #endif

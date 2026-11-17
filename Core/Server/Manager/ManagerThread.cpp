@@ -1,7 +1,7 @@
 #include "ManagerThread.hpp"
 
 
-ManagerThread::ManagerThread() : BasicThreadPoolElement(0) {}
+ManagerThread::ManagerThread() : Thread(0) {}
 ManagerThread::~ManagerThread()
 {
     managers.clear();

@@ -7,7 +7,7 @@
 
 class UDPServer : public BaseServer
 {
-    class SessionReader : public BasicThreadPoolElement
+    class SessionReader : public Thread
     {
         int& sock;
         EPOLL_DATA_REUSEPORT* epoll_data;
@@ -32,7 +32,7 @@ class UDPServer : public BaseServer
     public:
         SessionReader(uint32_t ID , int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
                 CoreServices& core,  SessionManagerUDP& udpManager, bool& isRecvGateClose): 
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             sock(sock),
             epoll_data(got_epoll), core(core), udpManager(udpManager),
             isRecvGateClose(isRecvGateClose)
@@ -41,7 +41,7 @@ class UDPServer : public BaseServer
         {}
     };
 
-    class SessionWriter : public BasicThreadPoolElement
+    class SessionWriter : public Thread
     {
         int& sock;
         EPOLL_DATA_REUSEPORT* epoll_data;
@@ -57,14 +57,14 @@ class UDPServer : public BaseServer
     public:
         SessionWriter(uint32_t ID, int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
             CoreServices& core, SessionManagerUDP& udpManager): 
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             sock(sock),
             epoll_data(got_epoll), core(core), udpManager(udpManager)
         {}
         ~SessionWriter() {}
     };
     
-    class Broadcaster : public BasicThreadPoolElement
+    class Broadcaster : public Thread
     {
         int& sock;
         EPOLL_DATA_REUSEPORT* epoll_data;
@@ -80,7 +80,7 @@ class UDPServer : public BaseServer
     public:
         Broadcaster(uint32_t ID, int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
             CoreServices& core, SessionManagerUDP& udpManager): 
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             sock(sock),
             epoll_data(got_epoll), core(core), udpManager(udpManager)
         {}

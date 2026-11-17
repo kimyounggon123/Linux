@@ -4,8 +4,8 @@
 #include <vector>
 #include <array>
 #include "Player.hpp"
-
-using Clock = std::chrono::steady_clock;
+#include "../../../../Core/Utils/Thread/ThreadPool.hpp"
+#include "../../../../Core/Utils/Frames/Frame.hpp"
 
 class Room
 {  

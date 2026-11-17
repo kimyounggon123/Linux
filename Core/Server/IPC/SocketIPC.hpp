@@ -48,7 +48,7 @@ public:
 
 class TCP_IPC : public SocketIPC
 {
-    class Recver : public BasicThreadPoolElement
+    class Recver : public Thread
     {
         int& sock;
         NetworkTaskPool* taskPool;
@@ -58,11 +58,11 @@ class TCP_IPC : public SocketIPC
         void MakePacketFromBuffer();
     public:
         Recver(uint32_t shardID, int& sock, NetWorkPipePool* responsePool, NetworkTaskPool* taskPool): 
-            BasicThreadPoolElement(shardID),
+            Thread(shardID),
             sock(sock), responsePool(responsePool), taskPool(taskPool)
         {}
     };
-    class Sender : public BasicThreadPoolElement
+    class Sender : public Thread
     {
         int& sock;
         std::vector<NetworkTask*> tasks;
@@ -72,7 +72,7 @@ class TCP_IPC : public SocketIPC
         void Work() override;
     public:
         Sender(uint32_t shardID, int& sock, NetWorkPipePool* requestPool, NetworkTaskPool* taskPool): 
-            BasicThreadPoolElement(shardID),
+            Thread(shardID),
             sock(sock), requestPool(requestPool), taskPool(taskPool)
         {}
     };

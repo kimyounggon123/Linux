@@ -13,13 +13,17 @@ namespace ThreadUtil
 {
     inline constexpr uint32_t MilliSec = 100;
     inline constexpr uint32_t Sec = 1000;
+    //inline constexpr std::chrono::milliseconds UnitInterval = std::chrono::milliseconds(10);
 
     inline void SleepMs(uint32_t milliseconds) { std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds)); }
+    inline void SleepMsUntil(std::chrono::steady_clock::time_point timepoint) { std::this_thread::sleep_until(timepoint); }
+    
     inline void Yield() {  std::this_thread::yield(); }
     inline std::thread::id GetThreadID() { return std::this_thread::get_id(); }
-}
+    //inline const Clock::time_point GetNow() {return Clock::now();}
+};
 
-class BasicThreadPoolElement
+class Thread
 {
 protected:
     bool isRunning;
@@ -32,9 +36,9 @@ private:
     void WorkThread();
 
 public:
-    BasicThreadPoolElement(uint32_t shardID): shardID(shardID), isRunning(false), lastHeartbeat(0)
+    Thread(uint32_t shardID): shardID(shardID), isRunning(false), lastHeartbeat(0)
     {}
-    virtual ~BasicThreadPoolElement() 
+    virtual ~Thread() 
     {}
 
     virtual bool Initialize() {return true;}
@@ -48,7 +52,7 @@ public:
 
 class ThreadPool
 {
-    std::vector<std::unique_ptr<BasicThreadPoolElement>> pool;
+    std::vector<std::unique_ptr<Thread>> pool;
 
 public:
     ThreadPool() {}
@@ -58,7 +62,7 @@ public:
     }
 
 
-    bool AddElement(std::unique_ptr<BasicThreadPoolElement> worker);
+    bool AddElement(std::unique_ptr<Thread> worker);
     void Start(const std::string& where = "None");
     void Stop(const std::string& where = "None");
     const size_t Size() const {return pool.size();} 

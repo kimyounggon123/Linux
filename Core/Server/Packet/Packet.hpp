@@ -129,6 +129,9 @@ public:
 		INVALID_CLIENT,
 		BANNED,
 
+		FUNCTION_ERROR,
+		PACKET_DATA_POLLUTION,
+
 		LAST_DUMMY // Put this the last.
 	};
 

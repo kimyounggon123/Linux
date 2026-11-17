@@ -1,5 +1,4 @@
 #ifndef GUI_H
-
 #define GUI_H
 
 #include <cwchar>
@@ -12,8 +11,9 @@
 #include "../Containor/Containors.hpp"
 #include "../Math/Vectors.hpp"
 
-using Resolution = Vector2UInt;
-using Position = Vector2UInt;
+using Resolution = IVector2<uint32_t>;
+using Position = IVector2<uint32_t>;
+
 class Window
 {
 public:

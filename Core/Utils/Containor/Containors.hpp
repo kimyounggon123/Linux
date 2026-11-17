@@ -8,6 +8,9 @@
 #include <array>
 #include <unordered_map>
 
+
+#define INFINITE 0xffffffff
+
 template <typename T>
 class StackPool
 {

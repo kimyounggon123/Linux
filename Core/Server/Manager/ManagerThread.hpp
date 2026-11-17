@@ -5,7 +5,7 @@
 #include <vector>
 #include "IManager.hpp"
 #include "../../Utils/Thread/ThreadPool.hpp"
-class ManagerThread : public BasicThreadPoolElement
+class ManagerThread : public Thread
 {
     std::vector<IManager*> managers;
 

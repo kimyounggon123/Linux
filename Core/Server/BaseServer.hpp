@@ -13,17 +13,16 @@
 #include "NetworkTaskWorkerComponent.hpp"
 #include "ServerPortAddrInfo.hpp"
 
-#include "../Utils/Debugger/Timepoint.hpp"
-#include "../Utils/Debugger/Log.hpp"
-#include "../Utils/Debugger/GUI.hpp"
-#include "../Utils/Input/TerminalInput.hpp"
+#include "UI/ServerUI.hpp"
+#include "../Utils/Debugger/ComStates.hpp"
+#include "DebugInformation.hpp"
 
 #define MAX_EVENTS 128 // 한 번에 처리할 최대 이벤트 개수. 루프 당 유저 수가 아니라 루프 당 패킷 처리 수이다.
 
 
 extern uint32_t MAX_SEND_COUNT;
 extern socklen_t ADDR_LEN;
-
+extern Resolution basicResolution;
 
 struct EPOLL_DATA_REUSEPORT
 {
@@ -112,6 +111,11 @@ public:
     bool IsRecvGateClose() {return isRecvGateClose;}
     const ProtocolType GetProtocolType() const {return protocol;}
 
+    const size_t GetSessionThreadCount() {return recverPool.Size();}
+    const size_t GetProcessThreadCount() {return taskWorkerComponent.GetThreadCount();}
+    const size_t GetTaskCount() {return taskWorkerComponent.GetTaskCount();}
+    const size_t GetBroadcastTaskCount() {return taskWorkerComponent.GetBroadcastTaskCount();}
+
     void WashAllPipe() {taskWorkerComponent.WashAllPipe();}
 
     // session manager
@@ -132,30 +136,17 @@ public:
 class ServerAgent
 {
     bool isRunning;
-
+    
     // epoll instance
     std::unique_ptr<BaseServer> server;
 
+    CPUManager cpuManager;
+    MemoryManager memoryManager;
+
     // UI objects
-    bool isCommandTyping;
-    TerminalInput input;
-
-    Canvas logpage;
-    uint16_t currLogIndex;
-    std::vector<Window::UI*> logList;
-    Window::UI* isPublicFlag;
-    Window::UI* protocolType;
-    Window::UI* recvGateFlag;
-    Window::UI* currClientNum;
-
-    void UpdateFlagData();
-
-    Window::UI* commandUI;
-    void SetDebugPage();
-
-    void AddLogLine(const std::string& logTitle, const std::string& log);
-
-    void InputCommand();
+    //ServerUI ui;
+    UISystem ui;
+    Frame frame;
     virtual void CommandAgent();
 
 public:
@@ -163,9 +154,7 @@ public:
     virtual ~ServerAgent();
 
     bool Initialize(const char* bindAddr = LOCALHOST);
-    void Start(){server->Start();}
-    void CommandLoop();
-    void Stop() {server->Stop();}
+    void Run();
 };
 
 #endif

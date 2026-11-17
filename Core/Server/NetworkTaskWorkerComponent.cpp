@@ -1,6 +1,6 @@
 #include "NetworkTaskWorkerComponent.hpp"
 NetworkTaskWorkerComponent::NetworkTaskWorkerComponent(uint32_t poolSize, size_t waitMsRequest, size_t waitMsResponse, size_t waitMsBroadcast): 
-    taskPool(10, 1000), broadPool(100, 1000),
+    taskPool(9000, 1000), broadTaskPool(1000, 1000),
     requestPipePool(poolSize * 2, waitMsRequest), responsePipePool(poolSize, waitMsResponse), broadcastPool(poolSize, waitMsBroadcast)
 {}
 NetworkTaskWorkerComponent::~NetworkTaskWorkerComponent()
@@ -11,26 +11,32 @@ NetworkTaskWorkerComponent::~NetworkTaskWorkerComponent()
 bool NetworkTaskWorkerComponent::Initialize()
 {
     if (!taskPool.Initialize()) return false;
-    if (!broadPool.Initialize()) return false;
+    if (!broadTaskPool.Initialize()) return false;
     return true;
 }
 
 void NetworkTaskWorkerComponent::WashNetworkRequestPipe()
 {
-    NetworkTask* task = nullptr;   
+    std::vector<NetworkTask*> tasks; 
     for (size_t i = 0; i < requestPipePool.GetPoolSize(); i++)
     {   
-        if (!requestPipePool.Pop(i, task)) continue;
-        taskPool.Release(task);
+        if (!requestPipePool.PopChunk(i, tasks, 9000)) continue;
+        for (auto* task: tasks)
+        {
+            taskPool.Release(task);
+        }
     }
 }
 void NetworkTaskWorkerComponent::WashNetworkResponsePipe()
 {
-    NetworkTask* task = nullptr;   
+    std::vector<NetworkTask*> tasks; 
     for (size_t i = 0; i < responsePipePool.GetPoolSize(); i++)
     {   
-        if (!responsePipePool.Pop(i, task)) continue;
-        taskPool.Release(task);
+        if (!responsePipePool.PopChunk(i, tasks, 9000)) continue;
+        for (auto* task: tasks)
+        {
+            taskPool.Release(task);
+        }
     }
 }
 void NetworkTaskWorkerComponent::WashNetworkBroadcastPipe()
@@ -39,7 +45,7 @@ void NetworkTaskWorkerComponent::WashNetworkBroadcastPipe()
     for (size_t i = 0; i < broadcastPool.GetPoolSize(); i++)
     {   
         if (!broadcastPool.Pop(i, task)) continue;
-        broadPool.Release(task);
+        broadTaskPool.Release(task, true);
     }
 }
 

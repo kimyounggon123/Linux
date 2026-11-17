@@ -1,13 +1,17 @@
 #include "AOITaskWorker.hpp"
 
-std::chrono::milliseconds AOITaskWorker::normalInterval = std::chrono::milliseconds(50);
 void AOITaskWorker::Work()
 {
     while (isRunning)
     {
+        frame.FrameStart();
+
         ManagerWork();
         TaskWork();
         FrameWork();
+
+        frame.FrameEnd();
+        frame.WaitFix();
     }
 }
 void AOITaskWorker::ManagerWork()
@@ -38,13 +42,5 @@ void AOITaskWorker::TaskWork()
 
 void AOITaskWorker::FrameWork()
 {
-    //LogTool::Log("AOI Frame Worker", "In Process");
-    now = Clock::now();
-    auto dt = now - previous;
-
-    roomManager.Update(dt);    
-
-    previous = now;
-    nextTick += normalInterval;
-    std::this_thread::sleep_until(nextTick); // 지금 시간이 nextTick이 될 때까지 sleep;
+    roomManager.Update(frame.GetDelta());    
 }

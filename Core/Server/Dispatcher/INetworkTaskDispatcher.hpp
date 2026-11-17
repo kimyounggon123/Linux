@@ -4,6 +4,7 @@
 
 #include "../Packet/Packet.hpp"
 #include "../NetworkTask.hpp"
+#include "../DebugInformation.hpp"
 
 template <typename Utils>
 class INetworkTaskDispatcher

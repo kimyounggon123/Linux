@@ -22,29 +22,21 @@ struct GameUtils
 
 class GameDispatcher : public INetworkTaskDispatcher<GameUtils>
 {
-    using Handler = Packet::Result(GameDispatcher::*)(NetworkTask*, GameUtils&);
+    using Handler = Packet::Result(GameDispatcher::*)(NetworkTask*, AOITask*, GameUtils&);
     static constexpr uint32_t MaxSize = ChangeToUINT(Packet::Type::LAST_DUMMY);
     std::array<Handler, MaxSize> handlers;
 
-    bool EmplaceProcess(uint32_t ID, Handler handler)
-    {
-        if (ID >= MaxSize) return false;
-        handlers[ID] = handler;
-        return true;
-    }
+    bool EmplaceProcess(uint32_t ID, Handler handler);
 
-    Packet::Result LogIn(NetworkTask* task, GameUtils& utils);
+
+    Packet::Result LogIn(NetworkTask* task, AOITask* aoiResource, GameUtils& utils);
+    Packet::Result Move(NetworkTask* task, AOITask* aoiResource, GameUtils& utils);
 public:  
     GameDispatcher(): INetworkTaskDispatcher() {}
     ~GameDispatcher(){}
     bool Initialize() override;
 
-    Packet::Result Dispatch(uint32_t taskID, NetworkTask* task, GameUtils& utils) override
-    {
-        if (task == nullptr || taskID >= MaxSize || handlers[taskID] == nullptr) return Packet::Result::CALL_NULL_METHOD;
-        if (task->pk.GetResult() != Packet::Result::Try) return task->pk.GetResult();
-        return ((this)->*handlers[taskID])(task, utils);
-    }
+    Packet::Result Dispatch(uint32_t taskID, NetworkTask* task, GameUtils& utils) override;
 };
 
 #endif

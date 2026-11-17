@@ -1,18 +1,17 @@
 #include "SignServer.hpp"
-
+// cd ~/myserver/Main/Sign/build && cmake .. && make signserver
+// ./signserver
 int main() {
 
 	std::unique_ptr<SignServer> server = std::make_unique<SignServer>(false, 8080, 8);
-	ServerAgent* agent = new ServerAgent(std::move(server), {150, 40});
+	ServerAgent* agent = new ServerAgent(std::move(server), basicResolution);
 	try
 	{
 		if (agent == nullptr) throw "Null object";
     	if (!agent->Initialize("127.0.0.1")) throw "Initialize";
 
 		//std::cout<< " ======================== Start ======================== " << std::endl;
-    	agent->Start();
-		agent->CommandLoop();
-		agent->Stop();
+		agent->Run();
 	}
 	catch(const char* msg)
 	{

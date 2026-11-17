@@ -63,11 +63,20 @@ Canvas::Canvas(const Position& resolution, bool useWCHARCanvas):
     resolution(resolution), pageSize((resolution.x + 1) * resolution.y),
     nextID(0),
     canvas(nullptr), w_canvas(nullptr), useWCHARCanvas(useWCHARCanvas)
-{}
+{
+    // cmd clear
+    printf("\033[2J\033[H");
+    printf("\033[?25l");  // Cursor invisible 
+}
 Canvas::~Canvas()
 {
     Delete();
-    printf("\033[?25h");  // 커서 표시
+
+    printf("\033[?25h"); // 커서 표시
+    printf("\033[%d;1H", resolution.y + 1);
+    printf("\n");
+
+    fflush(stdout);
 }
 
 void Canvas::ResetCanvas()
@@ -130,9 +139,6 @@ bool Canvas::Initialize()
     Delete();
     Create();
 
-    // cmd clear
-    printf("\033[2J\033[H");
-    printf("\033[?25l");  // Cursor invisible 
     fflush(stdout);
     return true;
 }

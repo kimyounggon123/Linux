@@ -9,7 +9,7 @@
 class TCPServer : public BaseServer
 {
 protected:
-    class SessionReader : public BasicThreadPoolElement
+    class SessionReader : public Thread
     {
         EPOLL_DATA_REUSEPORT* epoll_data;
         
@@ -27,14 +27,14 @@ protected:
 
     public:
         SessionReader(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll, CoreServices& services, bool useHeartbeats, bool& isRecvGateClose):
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             epoll_data(got_epoll), services(services), 
             useHeartbeats(useHeartbeats), isRecvGateClose(isRecvGateClose)
         {}
         ~SessionReader() {}
     };
 
-    class SessionWriter : public BasicThreadPoolElement
+    class SessionWriter : public Thread
     {
         EPOLL_DATA_REUSEPORT* epoll_data;
         std::vector<NetworkTask*> taskList;
@@ -44,13 +44,13 @@ protected:
         
     public:
         SessionWriter(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll,  CoreServices& services): 
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             epoll_data(got_epoll), services(services)
         {}
         ~SessionWriter() {}
     };
 
-    class Broadcaster : public BasicThreadPoolElement
+    class Broadcaster : public Thread
     {
         EPOLL_DATA_REUSEPORT* epoll_data;
 
@@ -63,7 +63,7 @@ protected:
         CoreServices& services;
     public:
         Broadcaster(uint32_t ID, EPOLL_DATA_REUSEPORT* got_epoll,  CoreServices& services): 
-            BasicThreadPoolElement(ID),
+            Thread(ID),
             epoll_data(got_epoll), services(services)
         {}
         ~Broadcaster() {}

@@ -5,7 +5,7 @@
 #include "../NetworkTask.hpp"
 #include "../CoreServices.hpp"
 #include "../Dispatcher/INetworkTaskDispatcher.hpp"
-
+#include "../DebugInformation.hpp"
 // template <typename Task>
 // class BaseTaskProcessWorker : public BasicThreadPoolElement
 // {
@@ -36,7 +36,7 @@
 
 
 template <typename Utils>
-class NetworkTaskProcessWorker : public BasicThreadPoolElement
+class NetworkTaskProcessWorker : public Thread
 {
     CoreServices services;
     std::vector<NetworkTask*> tasks;
@@ -70,6 +70,7 @@ protected:
             }
             else
             {
+                debug.IncreseError();
                 services.taskPool->Release(task);
             }
 
@@ -82,7 +83,7 @@ public:
     NetworkTaskProcessWorker(const CoreServices& services, const Utils& utils, 
         INetworkTaskDispatcher<Utils>& dispatcher,
         uint32_t ID = 0): 
-        BasicThreadPoolElement(ID), services(services), utils(utils), dispatcher(dispatcher)
+        Thread(ID), services(services), utils(utils), dispatcher(dispatcher)
     {}
     ~NetworkTaskProcessWorker() {}
 };

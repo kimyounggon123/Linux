@@ -3,6 +3,7 @@
 
 uint32_t MAX_SEND_COUNT = 60;
 socklen_t ADDR_LEN = sizeof(sockaddr_in);
+Resolution basicResolution = {150, 40};
 
 bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
 {
@@ -132,7 +133,7 @@ bool BaseServer::Initialize(const char* serverAddr)
 
 void BaseServer::Start()
 {
-    managers.Start("Manager");
+    managers.Start("Manager"); 
     recverPool.Start("Recv Pool");
     senderPool.Start("Send Pool");
     broadcastPool.Start("Broadcast");
@@ -140,7 +141,7 @@ void BaseServer::Start()
 }
 void BaseServer::Stop() 
 {
-    taskWorkerComponent.Stop();
+    taskWorkerComponent.Stop(); 
     recverPool.Stop("Recv Pool");
     senderPool.Stop("Send Pool");
     broadcastPool.Stop("Broadcast");
@@ -155,210 +156,96 @@ void BaseServer::Stop()
 
 ServerAgent::ServerAgent(std::unique_ptr<BaseServer> ptr, Position resoultion): 
     isRunning(true), server(std::move(ptr)), 
-    logpage(resoultion, false), currLogIndex(0),
-    recvGateFlag(nullptr), protocolType(nullptr), isPublicFlag(nullptr), currClientNum(nullptr),
-    isCommandTyping(false), commandUI(nullptr)
+    ui(resoultion, false),
+    frame(60)
 {}
-ServerAgent::~ServerAgent() {}
-
-void ServerAgent::SetDebugPage()
+ServerAgent::~ServerAgent() 
 {
-    // Log box
-    Position pos = {0,0};
-    Position resolution = {120, 30};
-    Window* window = logpage.CreateWindow(pos, resolution, "<Logs>");
-    if (window == nullptr) return;
-
-    Window::UI* log = nullptr;
-    Position logLocalPos = {2, 3};
-    for (int i = 0; i < 13; i++)
-    {
-        log = window->CreateUI(logLocalPos, ""); 
-        if (log) logList.push_back(log);
-        logLocalPos += {0, 2};
-    }
-
-    // Flag box
-    pos = {resolution.x - 1, 0};
-    resolution = {logpage.GetResolution().x - resolution.x, 30};
-    window = logpage.CreateWindow(pos, resolution, "<Server States>");
-    if (window == nullptr) return;
-
-    pos = {2, 3}; // local pos
-    window->CreateUI(pos, "Server State: ");
-    pos += {0, 2};
-    window->CreateUI(pos, "Protocol Type: ");
-    pos += {0, 2};
-    window->CreateUI(pos, "Recv Gate Open: ");
-    pos += {0, 2};
-    window->CreateUI(pos, "Num of Client: ");
-
-    pos = {20, 3};
-    isPublicFlag = window->CreateUI(pos, "");
-
-    pos += {0, 2};
-    protocolType = window->CreateUI(pos, "");
-
-    pos += {0, 2};
-    recvGateFlag = window->CreateUI(pos, "");
-
-    pos += {0, 2};
-    currClientNum = window->CreateUI(pos, "");
-
-    
-    pos = {0, 29};
-    resolution = {12, 3};
-    window = logpage.CreateWindow(pos, resolution, "Command: ");
-
-    pos = {resolution.x - 1, pos.y};
-    resolution = {logpage.GetResolution().x - pos.x - 1, 3};
-    window = logpage.CreateWindow(pos, resolution);
-    commandUI = window->CreateUI({1, 1}, "(Press Enter)");
-}
-
-void ServerAgent::AddLogLine(const std::string& logTitle, const std::string& log)
-{
-    if (logList.empty()) return;
-
-
-    logList[currLogIndex]->log = '[' + TimeDebugger::GetTimeSTR().str() + '|' + logTitle + "]: " 
-        + log;
-    currLogIndex++;
-
-    if (currLogIndex == logList.size()) currLogIndex = 0;
 }
 
 bool ServerAgent::Initialize(const char* bindAddr)
 {   
     if (server == nullptr || !server->Initialize(bindAddr)) return false;
-    if (!logpage.Initialize()) return false;
-    if (!input.Initialize()) return false;
-
-    SetDebugPage();
-    //AddLogLine("Server", "Initialize Complete.");
-
-    //logpage.RenderWindows();
-    //wprintf(L"");
-    //std::cout<< "Initialize Complete." << std::endl;
+    if (!ui.Initialize()) return false;
+    ui.InsertStatic(server->GetSessionThreadCount(), server->GetProcessThreadCount(), server->GetTaskCount(), server->GetBroadcastTaskCount());
+    ui.Start();
     return true;
-}
-
-
-void ServerAgent::InputCommand()
-{
-    char ch;
-    if (!input.ReadChar(ch)) 
-    {
-        //AddLogLine("hello", "world");
-        return;
-    }
-    // else 
-    // {
-    //     //printf("Input: 0x%02X\n", ch);
-    // }
-    
-    if (ch == '\r' || ch == '\n')
-    {
-        if (isCommandTyping)
-        {
-            CommandAgent();
-            commandUI->log = "(Press Enter)";
-            isCommandTyping = false;
-        }
-        else
-        {
-            commandUI->log.clear();
-            isCommandTyping = true;
-        }
-        return;
-    }
-
-    if (isCommandTyping)
-    {
-        if (ch == 0x08)
-        {
-            commandUI->log.clear();
-        }
-        if (ch == 127 || ch == '\b')
-        {
-            if (!commandUI->log.empty()) commandUI->log.pop_back();
-        }
-        else if (ch >= 32 && ch <= 126)
-        {
-            commandUI->log += ch;
-        }
-        //logpage.Render(true);
-    }
 }
 
 void ServerAgent::CommandAgent()
 {
-    if (commandUI->log == "exit" || commandUI->log == "quit")
+    MessageCode msgCode = MessageCode::CommandError;
+    const std::string* command = ui.GetCommand();
+    if (command == nullptr) return;
+
+    if (*command == "exit" || *command == "quit")
     {
-        AddLogLine("Command", "Close this server...");
+        msgCode = MessageCode::TryShutdown;
         isRunning = false;
     }
-    else if (commandUI->log == "open")
+    else if (*command == "open")
     {
-        AddLogLine("Command", "Open The Recv gate.");
+        msgCode = MessageCode::OpenGate;
         server->OpenRecvGate();
     }
-    else if (commandUI->log == "close")
+    else if (*command == "close")
     {
-        AddLogLine("Command", "Close The Recv gate.");
+        msgCode = MessageCode::CloseGate;
         server->CloseRecvGate();
     }
-
-    else if (commandUI->log == "sessiondelete")
+    else if (*command == "sessiondelete")
     {
-        AddLogLine("Command", "Server try to disconnect all session...");
+        ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(MessageCode::TryDisconnectAllClient));
         server->CloseRecvGate();
         server->DeleteAllSession();
         server->OpenRecvGate();
-        AddLogLine("Command", "Disconnect all session.");
+        msgCode = MessageCode::FinishDisconnectAllClient;
     }
-    else if (commandUI->log == "timepoint")
-    {
-        // std::cout << " ================ Time Point Result ================ " << std::endl;
-        // std::cout << "Recv Fastest: " << recvDebugger.GetFastest().GetDuration().count() << std::endl;
-        // std::cout << "Recv Latest: " << recvDebugger.GetLatest().GetDuration().count() << std::endl;
-        // std::cout << "Send Fastest: " << sendDebugger.GetFastest().GetDuration().count() << std::endl;
-        // std::cout << "Send Latest: " << sendDebugger.GetLatest().GetDuration().count() << std::endl;
-    }
-    else if (commandUI->log == "washpipe")
-    {
-        AddLogLine("Command", "Server try to wash all pipe...");
+
+    else if (*command == "washpipe")
+    {    
+        ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(MessageCode::TryWashPipe));
         server->CloseRecvGate();
-        ThreadUtil::SleepMs(ThreadUtil::MilliSec * 10);
+        //ThreadUtil::SleepMs(ThreadUtil::MilliSec * 5);
         server->WashAllPipe();
         server->OpenRecvGate();
-        AddLogLine("Command", "Wash all pipe.");
-    }
-    else
-    {
-        AddLogLine("Command", "Type other command.");
+        msgCode = MessageCode::FinishWashPipe;
     }
 
+    ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(msgCode));
 }
 
-void ServerAgent::UpdateFlagData()
+void ServerAgent::Run()
 {
-    isPublicFlag->log = server->IsPrivateServer() ? "Private" : "Public";
-    protocolType->log = server->GetProtocolType() == ProtocolType::UDP ? "UDP" : "TCP";
-    recvGateFlag->log = server->IsRecvGateClose() ? "Close" : "Open";
-    currClientNum->log = std::to_string(server->GetSessionCount());
-}
-void ServerAgent::CommandLoop()
-{
-    AddLogLine("Server", "Hello!");
+    server->Start();
+    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), ChangeToUINT(MessageCode::Start));
+
     while (isRunning)
     {
-        //std::cin >> command;
-        UpdateFlagData();
-        InputCommand();
-        logpage.Render();
-        ThreadUtil::SleepMs(50);
+        frame.FrameStart();
+        cpuManager.RecordCPUState();
+        memoryManager.RecordMemory();
+  
+        ui.InsertVaule(
+            server->IsPrivateServer(),
+            server->GetProtocolType(),
+            server->IsRecvGateClose(),
+            server->GetSessionCount(),
+            cpuManager.GetCPUUsage(),
+            ChangeKBToMB(memoryManager.GetState().residentMemory),
+            ChangeKBToMB(memoryManager.GetState().virtualMemory),
+            ChangeKBToMB(memoryManager.GetState().peakResidentMemory),
+            debug.GetErrorCount()
+        );
+            
+        ui.InputCommand();
+        CommandAgent();
+  
+        frame.FrameEnd();
+        frame.WaitFix();
     }
-    //AddLogLine("Server", "Bye bye!");
+  
+    server->Stop();
+    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), ChangeToUINT(MessageCode::ShutdownComplete));
+    ui.Stop();
 }
-

@@ -5,7 +5,7 @@ TerminalInput::TerminalInput() : isInitialized(false), original{}
 
 TerminalInput::~TerminalInput()
 {
-
+    tcsetattr(STDIN_FILENO, TCSANOW, &original);
 }
 bool TerminalInput::Initialize()
 {
