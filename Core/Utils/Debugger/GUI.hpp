@@ -25,12 +25,12 @@ public:
         Position local_pos; // local pos
         Resolution resolution;
 
-        std::string log;
-        std::wstring wlog;
+        std::string content;
+        std::wstring w_content;
         UI();
 
-        UI(uint32_t UI_ID, const Position& local_pos, const std::string& log = "");
-        UI(uint32_t UI_ID, const Position& local_pos, const std::wstring& wlog = L"");
+        UI(uint32_t UI_ID, const Position& local_pos, const std::string& content = "");
+        UI(uint32_t UI_ID, const Position& local_pos, const std::wstring& w_content = L"");
     };
 
 private:

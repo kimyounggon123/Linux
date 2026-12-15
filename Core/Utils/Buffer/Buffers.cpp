@@ -64,13 +64,25 @@ ERROR_CODE RawDataBuffer::PushInt8(const uint8_t& src)
 	if (buffer.size() + sizeof(uint8_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
 	return AppendRawMemory(&src, sizeof(uint8_t));
 }
-ERROR_CODE RawDataBuffer::PushInt16(const uint16_t& src)
+ERROR_CODE RawDataBuffer::PushInt16(const int16_t& src)
+{
+	if (buffer.size() + sizeof(int16_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
+	int16_t final_value = SwapIfNeeded(src);
+    return AppendRawMemory(reinterpret_cast<const BYTE*>(&final_value), sizeof(int16_t));
+}
+ERROR_CODE RawDataBuffer::PushInt32(const int32_t& src)
+{
+	if (buffer.size() + sizeof(int32_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
+    int32_t final_value = SwapIfNeeded(src);
+    return AppendRawMemory(reinterpret_cast<const BYTE*>(&final_value), sizeof(int32_t));
+}
+ERROR_CODE RawDataBuffer::PushUInt16(const uint16_t& src)
 {
 	if (buffer.size() + sizeof(uint16_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
 	uint16_t final_value = SwapIfNeeded(src);
     return AppendRawMemory(reinterpret_cast<const BYTE*>(&final_value), sizeof(uint16_t));
 }
-ERROR_CODE RawDataBuffer::PushInt32(const uint32_t& src)
+ERROR_CODE RawDataBuffer::PushUInt32(const uint32_t& src)
 {
 	if (buffer.size() + sizeof(uint32_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
     uint32_t final_value = SwapIfNeeded(src);
@@ -81,14 +93,14 @@ ERROR_CODE RawDataBuffer::PushFloat(const float& src)
 	if (buffer.size() + sizeof(uint32_t) > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
 	uint32_t final_value;
 	std::memcpy(&final_value, &src, 4);
-	return PushInt32(final_value);
+	return PushUInt32(final_value);
 }
 
 // string input methods
 ERROR_CODE RawDataBuffer::PushStringUTF8(const std::string& src)
 {
 	uint32_t str_len = static_cast<uint32_t>(src.size());
-	ERROR_CODE code = PushInt32(str_len);
+	ERROR_CODE code = PushUInt32(str_len);
 	if (code != ERROR_CODE::SUCCESS) return code;
 
 	if (buffer.size() + str_len > buffer.capacity()) return ERROR_CODE::MEMORY_LIMIT;
@@ -120,7 +132,25 @@ ERROR_CODE RawDataBuffer::ReadInt8(uint8_t& dest)
 	if (!CanReadThisPart(sizeof(uint8_t))) return ERROR_CODE::INCORRECT_SIZE;
 	return ReadRawMemory(&dest, sizeof(uint8_t));
 }
-ERROR_CODE RawDataBuffer::ReadInt16(uint16_t& dest)
+ERROR_CODE RawDataBuffer::ReadInt16(int16_t& dest)
+{
+	if (!CanReadThisPart(sizeof(int16_t))) return ERROR_CODE::INCORRECT_SIZE;
+	
+	int16_t rawdata = 0;
+	ReadRawMemory(reinterpret_cast<BYTE*>(&rawdata), sizeof(int16_t));
+	dest = SwapIfNeeded(rawdata);
+	return ERROR_CODE::SUCCESS;
+}
+ERROR_CODE RawDataBuffer::ReadInt32(int32_t& dest)
+{
+	if (!CanReadThisPart(sizeof(int32_t))) return ERROR_CODE::INCORRECT_SIZE;
+	
+	int32_t rawdata = 0;
+	ReadRawMemory(reinterpret_cast<BYTE*>(&rawdata), sizeof(int32_t));
+	dest = SwapIfNeeded(rawdata);
+	return ERROR_CODE::SUCCESS;
+}
+ERROR_CODE RawDataBuffer::ReadUInt16(uint16_t& dest)
 {
 	if (!CanReadThisPart(sizeof(uint16_t))) return ERROR_CODE::INCORRECT_SIZE;
 	
@@ -129,7 +159,7 @@ ERROR_CODE RawDataBuffer::ReadInt16(uint16_t& dest)
 	dest = SwapIfNeeded(rawdata);
 	return ERROR_CODE::SUCCESS;
 }
-ERROR_CODE RawDataBuffer::ReadInt32(uint32_t& dest)
+ERROR_CODE RawDataBuffer::ReadUInt32(uint32_t& dest)
 {
 	if (!CanReadThisPart(sizeof(uint32_t))) return ERROR_CODE::INCORRECT_SIZE;
 	
@@ -142,7 +172,7 @@ ERROR_CODE RawDataBuffer::ReadFloat(float& dest)
 {
 	if (!CanReadThisPart(sizeof(uint32_t))) return ERROR_CODE::INCORRECT_SIZE;
 	uint32_t final_bits = 0;
-    ERROR_CODE result = ReadInt32(final_bits);
+    ERROR_CODE result = ReadUInt32(final_bits);
     if (result != ERROR_CODE::SUCCESS) return result;
 	std::memcpy(&dest, &final_bits, sizeof(float));
     return ERROR_CODE::SUCCESS;
@@ -153,7 +183,7 @@ ERROR_CODE RawDataBuffer::ReadFloat(float& dest)
 ERROR_CODE RawDataBuffer::ReadStringUTF8(std::string& dest)
 {
 	uint32_t str_len = 0;
-	ERROR_CODE code = ReadInt32(str_len);
+	ERROR_CODE code = ReadUInt32(str_len);
 	if (code != ERROR_CODE::SUCCESS) return code;
 
 	if (m_offset + str_len > buffer.size()) return ERROR_CODE::INCORRECT_SIZE;
@@ -173,12 +203,9 @@ ERROR_CODE RawDataBuffer::ExtractData(std::vector<BYTE>& sendBuffer)
 ERROR_CODE RawDataBuffer::ExtractData(BYTE* sendBuffer)
 {
 	if (sendBuffer == nullptr) return ERROR_CODE::GET_NULLPTR;
-	if (buffer.size() == 0) return ERROR_CODE::EMPTY_CONTAINOR;
-
 	memcpy(sendBuffer, buffer.data(), buffer.size());
-		
+
 	return ERROR_CODE::SUCCESS;
 }
-
 
 

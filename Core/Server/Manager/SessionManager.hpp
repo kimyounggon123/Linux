@@ -7,8 +7,6 @@
 
 class SessionManager : public IManager
 {
-    static uint32_t timeOut; // 이 이상 지나면 연결 끊기
-
     std::atomic<uint32_t> nextID;
     ThreadElementRegistry<uint32_t, BasicSession> allSessions;
     ThreadSafeContainor<BasicSession*> deletedSessionList;
@@ -18,9 +16,11 @@ class SessionManager : public IManager
     void DeleteSessionLoop();
     bool DeleteSessionInBasicMap(uint32_t id);
 protected:
+    bool useHeartbeat;
+    std::chrono::seconds timeoutDuration;
     virtual void PendDeleteExtraProcess(BasicSession* session) {}
 public:
-    SessionManager() : nextID(0) {}
+    SessionManager(bool useHeartbeat, uint32_t timeOut = 30) : useHeartbeat(useHeartbeat), timeoutDuration(timeOut), nextID(1) {}
     virtual ~SessionManager() 
     {
         deletedSessionList.Clear();   
@@ -38,6 +38,7 @@ public:
     void Process() override;
 
     size_t GetSessionCount() {return allSessions.GetSize();}
+    const uint64_t GetHeartbeatLimit() {return timeoutDuration.count();}
 };
 
 

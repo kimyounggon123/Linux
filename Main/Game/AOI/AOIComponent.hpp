@@ -13,9 +13,10 @@ class AOIComponent
     AOITaskPipePool pipePool;
     AOIWorkDict dict;
 
+    uint32_t playertimeout;
 public:
-    AOIComponent(uint32_t threadCount): 
-        threadCount(threadCount), taskPool(9000, 100), pipePool(threadCount, 200)
+    AOIComponent(uint32_t threadCount,  uint32_t playertimeout): 
+        threadCount(threadCount), taskPool(9000, 100), pipePool(threadCount, 200), playertimeout(playertimeout)
     {}    
     ~AOIComponent() {}
 

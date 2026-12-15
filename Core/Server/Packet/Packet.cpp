@@ -1,9 +1,7 @@
 #include "Packet.hpp"
 
-const uint32_t Packet::END_MARK = 0xffffffff;
+const uint16_t Packet::END_MARK = 0xffff;
 const uint32_t Packet::MAX_SIZE = BUFFERSIZE;
-
-
 
 ERROR_CODE Packet::Serialize(BYTE* sendBuffer)
 {
@@ -13,12 +11,11 @@ ERROR_CODE Packet::Serialize(BYTE* sendBuffer)
 
 	// 헤더 넣기
 	PacketHeader netHeader = header.ChangeThisToNetworkEndian();
-
-	// 한번에 넣기
 	memcpy(sendBuffer + offset, &netHeader, sizeof(PacketHeader));
 	offset += sizeof(PacketHeader);
 
 	ERROR_CODE code = buffer.ExtractData(sendBuffer + offset);
+	if (code != ERROR_CODE::SUCCESS) return code;
 
 	memcpy(sendBuffer + offset, &END_MARK, sizeof(END_MARK));
 	offset += sizeof(END_MARK);
@@ -37,10 +34,11 @@ ERROR_CODE Packet::Serialize(std::vector<BYTE>& sendBuffer)
     sendBuffer.insert(sendBuffer.end(), headerPtr, headerPtr + sizeof(PacketHeader));
 
 	ERROR_CODE code = buffer.ExtractData(sendBuffer);
+	if (code != ERROR_CODE::SUCCESS) return code;
 
-	uint32_t netEndMark = END_MARK;
+	uint16_t netEndMark = END_MARK;
 	BYTE* endmarkPTR = reinterpret_cast<BYTE*>(&netEndMark);
-	sendBuffer.insert(sendBuffer.end(), endmarkPTR, endmarkPTR + sizeof(uint32_t));
+	sendBuffer.insert(sendBuffer.end(), endmarkPTR, endmarkPTR + sizeof(END_MARK));
 
 	//std::cout << sendBuffer.size() << std::endl;
 	return ERROR_CODE::SUCCESS;
@@ -49,7 +47,7 @@ ERROR_CODE Packet::Serialize(std::vector<BYTE>& sendBuffer)
 ERROR_CODE Packet::Deserialize(const BYTE* recvBuffer, int remainLength)
 {
 	if (!recvBuffer) return ERROR_CODE::GET_NULLPTR;
-
+    ClearBuffer();
 	// 헤더 데이터가 완전이 수신되었는가?
 	if (sizeof(PacketHeader) > remainLength)
 	{
@@ -76,6 +74,10 @@ ERROR_CODE Packet::Deserialize(const BYTE* recvBuffer, int remainLength)
 	size_t total_required_size = localOffset + header.length + sizeof(END_MARK);
 	if (total_required_size > static_cast<size_t>(remainLength))
 	{
+		
+		std::cout << "remainLength " << remainLength << std::endl;
+		std::cout << "total_required_size " << total_required_size << std::endl;
+		//printf("received_end_mark: 0x%08X\n", received_end_mark); // hex 출력
 		return ERROR_CODE::NEED_EXTRA_DATA;
 	}
 
@@ -83,11 +85,12 @@ ERROR_CODE Packet::Deserialize(const BYTE* recvBuffer, int remainLength)
 	if (!code) return code;
 	localOffset += header.length;
 
-	unsigned int received_end_mark = 0;
-	memcpy(&received_end_mark, recvBuffer + localOffset, sizeof(received_end_mark));
+	uint16_t received_end_mark = 0;
+	memcpy(&received_end_mark, recvBuffer + localOffset, sizeof(END_MARK));
 	if (received_end_mark != END_MARK)
 	{
-		printf("received_end_mark: 0x%08X\n", received_end_mark); // hex 출력
+		//printf("remain length: %d\n", remainLength);
+		//PrintInformation();
 		return ERROR_CODE::OPENED_PACKET;
 	}
 

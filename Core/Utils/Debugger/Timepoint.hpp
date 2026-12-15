@@ -11,6 +11,7 @@ public:
 
     enum class Type : uint8_t
     {
+        Normal,
         RECV__PROCESS,
         PROCESS_START__PROCESS_END,
         PROCESS__SEND,
@@ -28,11 +29,10 @@ public:
     Timepoint& operator=(const Timepoint&);
     ~Timepoint() = default;
 
-
     void StartRecording();
     void EndRecording();
 
-    std::chrono::duration<double, std::milli> GetDuration();
+    std::chrono::duration<double, std::milli> GetDurationMs();
 };
 
 
@@ -64,27 +64,28 @@ public:
         oss << std::put_time(&localTime, "%H:%M:%S");
         return oss;
 
+        /*
+        using namespace std::chrono;
 
-        // using namespace std::chrono;
+        auto now = system_clock::now();
+        auto time = system_clock::to_time_t(now);
 
-        // auto now = system_clock::now();
-        // auto time = system_clock::to_time_t(now);
+        std::tm localTime{};
+        localtime_r(&time, &localTime);
 
-        // std::tm localTime{};
-        // localtime_r(&time, &localTime);
+        std::ostringstream oss;
 
-        // std::ostringstream oss;
+        auto ms = duration_cast<milliseconds>(
+            now.time_since_epoch()
+        ) % 1000;
 
-        // auto ms = duration_cast<milliseconds>(
-        //     now.time_since_epoch()
-        // ) % 1000;
+        oss << std::put_time(&localTime, "%H:%M:%S")
+            << '.'
+            << std::setw(3) << std::setfill('0')
+            << ms.count();
 
-        // oss << std::put_time(&localTime, "%H:%M:%S")
-        //     << '.'
-        //     << std::setw(3) << std::setfill('0')
-        //     << ms.count();
-
-        // return oss;
+        return oss;
+        */
     }
 };
 
@@ -119,6 +120,6 @@ public:
     }
 
 };
-extern ThreadSafeTimeDebugger recvDebugger;
-extern ThreadSafeTimeDebugger sendDebugger;
+// extern ThreadSafeTimeDebugger recvDebugger;
+// extern ThreadSafeTimeDebugger sendDebugger;
 #endif

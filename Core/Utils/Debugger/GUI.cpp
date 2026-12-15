@@ -1,18 +1,18 @@
 #include "GUI.hpp"
 
 Window::UI::UI():
-    isValid(true), UI_ID(0), local_pos{0,0}, log("")
+    isValid(true), UI_ID(0), local_pos{0,0}, content(""), w_content(L"")
 {}
 
-Window::UI::UI(uint32_t UI_ID, const Position& local_pos, const std::string& log):
-    isValid(true), UI_ID(UI_ID), local_pos(local_pos), log(log), wlog(L"")
+Window::UI::UI(uint32_t UI_ID, const Position& local_pos, const std::string& content):
+    isValid(true), UI_ID(UI_ID), local_pos(local_pos), content(content), w_content(L"")
 {
-    resolution = {static_cast<uint32_t>(log.length()), 1};
+    resolution = {static_cast<uint32_t>(content.length()), 1};
 }
-Window::UI::UI(uint32_t UI_ID, const Position& local_pos, const std::wstring& wlog):
-    isValid(true), UI_ID(UI_ID), local_pos(local_pos), log(""), wlog(wlog)  
+Window::UI::UI(uint32_t UI_ID, const Position& local_pos, const std::wstring& w_content):
+    isValid(true), UI_ID(UI_ID), local_pos(local_pos), content(""), w_content(w_content)  
 {
-    resolution = {static_cast<uint32_t>(log.length()), 1};
+    resolution = {static_cast<uint32_t>(w_content.length()), 1};
 }
 
 
@@ -156,14 +156,14 @@ void Canvas::InsertUI(const Window::UI& ui, const Position& windowPos)
     const int available = resolution.x - pos.x;
     if (useWCHARCanvas)
     {
-        const int textLength = static_cast<int>(std::min(ui.wlog.size(), static_cast<size_t>(available)));
-        wmemcpy(&w_canvas[startIndex], ui.wlog.data(), textLength);
+        const int textLength = static_cast<int>(std::min(ui.w_content.size(), static_cast<size_t>(available)));
+        wmemcpy(&w_canvas[startIndex], ui.w_content.data(), textLength);
     }
 
     else
     {
-        const int textLength = static_cast<int>(std::min(ui.log.size(), static_cast<size_t>(available)));
-        memcpy(&canvas[startIndex], ui.log.data(), textLength);
+        const int textLength = static_cast<int>(std::min(ui.content.size(), static_cast<size_t>(available)));
+        memcpy(&canvas[startIndex], ui.content.data(), textLength);
     }
 }
 

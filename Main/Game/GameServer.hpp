@@ -16,9 +16,9 @@ class GameServer : public UDPServer
     bool MakeTaskWorkers() override;
 
 public:
-    GameServer(bool primateAddrFlag,  uint16_t port, size_t threadPoolCount): 
-        UDPServer(AF_INET, primateAddrFlag, port, threadPoolCount),
-        aoiComponent(threadPoolCount),
+    GameServer(bool primateAddrFlag,  uint16_t port, size_t threadPoolCount, bool useHeartbeats, uint32_t timeout): 
+        UDPServer(AF_INET, primateAddrFlag, port, threadPoolCount, useHeartbeats, timeout),
+        aoiComponent(threadPoolCount, timeout),
         utils(aoiComponent.GetTaskPool(), aoiComponent.GetPipePool())
     {}
 

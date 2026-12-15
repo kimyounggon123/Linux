@@ -51,15 +51,16 @@ class UDPServer : public BaseServer
         std::vector<NetworkTask*> taskList;
         SendBuffer buffer;
         
+        LatencyStates* latency;
         void Work() override;
-
 
     public:
         SessionWriter(uint32_t ID, int& sock, EPOLL_DATA_REUSEPORT* got_epoll,
-            CoreServices& core, SessionManagerUDP& udpManager): 
+            CoreServices& core, SessionManagerUDP& udpManager, LatencyStates* latency): 
             Thread(ID),
             sock(sock),
-            epoll_data(got_epoll), core(core), udpManager(udpManager)
+            epoll_data(got_epoll), core(core), udpManager(udpManager),
+            latency(latency)
         {}
         ~SessionWriter() {}
     };
@@ -95,8 +96,9 @@ class UDPServer : public BaseServer
     // bool MakeTaskWorkers() override {return true;}
 
 public:
-    UDPServer(int domain,  bool primateServerFlag, uint16_t port, uint32_t threadPoolCount): 
-        BaseServer(domain, ProtocolType::UDP, primateServerFlag, port, threadPoolCount, true), 
+    UDPServer(int domain,  bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats, uint32_t timeout): 
+        BaseServer(domain, ProtocolType::UDP, primateServerFlag, port, threadPoolCount, useHeartbeats, timeout), 
+        udpManager(timeout),
         epoll_use_this(nullptr)
     {}
 

@@ -22,7 +22,7 @@
 
 extern uint32_t MAX_SEND_COUNT;
 extern socklen_t ADDR_LEN;
-extern Resolution basicResolution;
+
 
 struct EPOLL_DATA_REUSEPORT
 {
@@ -71,9 +71,7 @@ protected:
 
     CoreServices services;
 
-    bool useHeartbeats;
     bool isRecvGateClose;
-
     ThreadPool recverPool;
     ThreadPool senderPool; 
     ThreadPool broadcastPool;
@@ -81,22 +79,18 @@ protected:
     std::vector<std::unique_ptr<EPOLL_DATA_REUSEPORT>> epoll_pool; 
     ManagerThread managers;
     
+    LatencyStates latency;
+    CPUManager cpuManager;
+    MemoryManager memoryManager;
+
     bool MakeSocket(const char* serverAddr = LOCALHOST);
     bool MakeEPOLL();
     virtual bool MakeSessionWorkers() = 0;
     virtual bool MakeTaskWorkers() = 0;
 
 public:
-    BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats):
-        domain(domain), protocol(protocol), privateServerFlag(privateServerFlag), useHeartbeats(useHeartbeats), isRecvGateClose(false),
-        port(port), 
-        threadPoolCount(threadPoolCount), sock(-1), addr{},
-        managers(),
-        taskWorkerComponent(threadPoolCount, 200, 200, 200),
-        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), 
-        taskWorkerComponent.GetNetworkTaskPool(), taskWorkerComponent.GetBroadcastTaskPool(), &sessionManager)
-        //dispatcher(services, ComponentConnections{db.GetConnection(), aoi.GetConnection()})
-    {}
+    BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, 
+                bool useHeartbeats, uint32_t timeout);
     BaseServer(const BaseServer&) = delete;
     BaseServer& operator=(const BaseServer&) = delete;
     
@@ -104,6 +98,9 @@ public:
     {
         Stop();
     }
+
+    const uint16_t GetPort() const {return port;} 
+    const sockaddr_in& GetAddr() const {return addr;}
 
     void OpenRecvGate() {isRecvGateClose = false;}
     void CloseRecvGate() {isRecvGateClose = true;}
@@ -115,6 +112,12 @@ public:
     const size_t GetProcessThreadCount() {return taskWorkerComponent.GetThreadCount();}
     const size_t GetTaskCount() {return taskWorkerComponent.GetTaskCount();}
     const size_t GetBroadcastTaskCount() {return taskWorkerComponent.GetBroadcastTaskCount();}
+    const uint64_t GetUsedPacketCount() {return services.taskPool->GetUsedResourcesCount();}
+
+    LatencyStates* GetLatency() {return &latency;}
+    CPUManager* GetCPUManager() {return &cpuManager;}
+    MemoryManager* GetMemoryManager() {return &memoryManager;}
+    void UseLogResources(LogResources* ptr) {services.logResources = ptr;}
 
     void WashAllPipe() {taskWorkerComponent.WashAllPipe();}
 
@@ -127,6 +130,9 @@ public:
     void WashBroadcastTaskPipeAndRefill();
 
     bool Initialize(const char* bindAddr = LOCALHOST);
+
+
+
     virtual void Start();
     virtual void Stop();
 };
@@ -140,20 +146,27 @@ class ServerAgent
     // epoll instance
     std::unique_ptr<BaseServer> server;
 
-    CPUManager cpuManager;
-    MemoryManager memoryManager;
+    LatencyStates::Result ltc;
+    LatencyStates* latency;
+    CPUManager* cpuManager;
+    MemoryManager* memoryManager;
 
     // UI objects
     //ServerUI ui;
+
     UISystem ui;
+    LogResources* logResources;
+    
     Frame frame;
     virtual void CommandAgent();
 
+    uint32_t framecount;
 public:
+
     ServerAgent(std::unique_ptr<BaseServer> ptr, Position resoultion);
     virtual ~ServerAgent();
 
-    bool Initialize(const char* bindAddr = LOCALHOST);
+    bool Initialize(const std::string& name = "My server", const char* bindAddr = LOCALHOST);
     void Run();
 };
 

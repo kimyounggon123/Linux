@@ -9,7 +9,6 @@
 // These classes are not global.
 class PlayerManager 
 {
-    static uint32_t timeOut;
     uint32_t shardID;
     uint32_t nextID;
 
@@ -19,8 +18,9 @@ class PlayerManager
     bool DeletePlayer(uint32_t playerID);
     bool DeletePlayer(Player* player); 
 
+    std::chrono::seconds timeoutDuration;
 public:
-    PlayerManager(uint32_t shardID): shardID(shardID), nextID(0) {}
+    PlayerManager(uint32_t shardID, uint32_t timeout): shardID(shardID), timeoutDuration(timeout), nextID(0) {}
     ~PlayerManager() {}
 
     Player* CreatePlayer(uint32_t sessionID);

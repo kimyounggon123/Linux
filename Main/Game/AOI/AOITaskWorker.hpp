@@ -22,9 +22,9 @@ class AOITaskWorker : public Thread
     void Work() override;
 
 public:
-    AOITaskWorker(uint32_t shardID, AOITaskPool* taskPool, AOITaskPipePool* pipePool, AOIWorkDict* dict):
+    AOITaskWorker(uint32_t shardID, AOITaskPool* taskPool, AOITaskPipePool* pipePool, AOIWorkDict* dict, uint32_t timeout):
         Thread(shardID),
-        playerManager(shardID), roomManager(shardID), 
+        playerManager(shardID, timeout), roomManager(shardID), 
         taskPool(taskPool), pipePool(pipePool), dict(dict), 
         utils{&playerManager, &roomManager, taskPool, pipePool},
         frame(60)

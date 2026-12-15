@@ -199,6 +199,15 @@ public:
         ++count;
         return true;
     }
+    
+    bool Push(const T& value)
+    {
+        if (count == Capacity) return false;
+        buffer[tail] = value;
+        tail = (tail + 1) % Capacity;
+        ++count;
+        return true;
+    }
 
     bool Pop(T& value)
     {

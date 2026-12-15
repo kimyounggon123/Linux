@@ -1,12 +1,7 @@
 #include "SessionManager.hpp"
-uint32_t SessionManager::timeOut = 30;
-
 void SessionManager::CheckHeartBeats()
 {
     auto now = std::chrono::steady_clock::now();
-    //auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
-    const std::chrono::seconds timeoutDuration(timeOut); // n초 동안 하트비트 없으면 끊음
-
     std::vector<BasicSession*>& tempSessions = allSessions.GetObjects();
     for (auto it = tempSessions.begin(); it != tempSessions.end();)
     {
@@ -42,8 +37,8 @@ void SessionManager::DeleteSessionLoop()
             uint32_t ID = session->GetID();
             if (DebugFlag) 
             {
-                std::string banMark = session->IsBanned() ? "True" : "False";
-                printf("[SessionManager] Erase Session %d (Banned: %s)\n", ID, banMark.c_str());
+                //std::string banMark = session->IsBanned() ? "True" : "False";
+                //printf("[SessionManager] Erase Session %d (Banned: %s)\n", ID, banMark.c_str());
             }
             DeleteSessionInBasicMap(session->GetID());
             temp.erase(it);
@@ -66,7 +61,7 @@ bool SessionManager::AddSessionInBasicMap(std::unique_ptr<BasicSession> session_
     
     bool complete = allSessions.AddElement(session_ptr->GetID(), std::move(session_ptr));
     if (complete) nextID.fetch_add(1);
-    if (DebugFlag) printf("[SessionManager] Add Session %d\n", id);
+    //if (DebugFlag) printf("[SessionManager] Add Session %d\n", id);
     return complete;
 }
 
@@ -101,8 +96,8 @@ bool SessionManager::PendDelete(BasicSession* session)
     deletedSessionList.Push(session);
     if (DebugFlag) 
     {
-        std::string banMark = session->IsBanned() ? "True" : "False";   
-        printf("[SessionManager] Session %d pend deleting (Banned, %s)\n", session->GetID(), banMark.c_str());
+        //std::string banMark = session->IsBanned() ? "True" : "False";   
+        //printf("[SessionManager] Session %d pend deleting (Banned, %s)\n", session->GetID(), banMark.c_str());
     }
     return true;
 }
@@ -123,6 +118,6 @@ void SessionManager::PendDeleteAllSession()
 
 void SessionManager::Process()
 {
-    CheckHeartBeats();
+    if (useHeartbeat) CheckHeartBeats();
     DeleteSessionLoop();
 }

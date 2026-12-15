@@ -17,32 +17,18 @@ enum class SenderCode : uint8_t
     LAST_DUMMY
 };
 
-enum class MessageCode : uint32_t
-{
-    Start = 1,
-    TryShutdown,
-    ShutdownComplete,
-
-    CloseGate,
-    OpenGate,
-
-    TryDisconnectAllClient,
-    FinishDisconnectAllClient,
-    TryWashPipe,
-    FinishWashPipe,
-
-    CommandError,
-    LAST_DUMMY
-};
 
 struct LogData
 {    
     uint8_t senderCode;
-    uint32_t msgCode;
     uint32_t userID;
+    std::string content;
     
-    LogData():senderCode(0), msgCode(0), userID(0) {}
-    LogData(uint8_t senderCode, uint32_t msgCode, uint32_t userID):senderCode(senderCode), msgCode(msgCode), userID(userID) {}
+    LogData():senderCode(0), userID(0) 
+    {
+        content.reserve(80);
+    }
+    LogData(uint8_t senderCode, uint32_t userID):senderCode(senderCode), userID(userID) {}
 };
 
 #endif

@@ -16,8 +16,7 @@ class Player
     std::chrono::steady_clock::time_point lastHeartbeatTime;
 
     bool isPendingDelete; // 삭제 플래그
-
-
+    
 public:
     Player(uint32_t sessionID, uint32_t playerID, uint32_t worldID):
         sessionID(sessionID), playerID(playerID), worldID(worldID), roomID(0),

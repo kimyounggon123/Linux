@@ -618,8 +618,7 @@ class CachePool
 
         bool Push(T* p)
         {
-            if (p == nullptr || IsFull())
-                return false;
+            if (p == nullptr || IsFull()) return false;
             caches.push_back(p);
             return true;
         }
@@ -636,6 +635,7 @@ class CachePool
 
     ThreadSafePool<T> pool;
     inline static thread_local Cache localCache;
+	std::atomic<uint64_t> usedCount; // for debug
 
     // cache가 비어있을 경우 다시 채우기
     void FillLocalCache()
@@ -648,7 +648,7 @@ class CachePool
         pool.PushChunk(localCache.caches, localCache.Flush);
     }
 public:
-    CachePool(uint32_t maxPoolSize = 128, uint32_t timeout_ms = INFINITE):
+    CachePool(uint32_t maxPoolSize = 1024, uint32_t timeout_ms = INFINITE):
         pool(maxPoolSize, timeout_ms)
     {}
     ~CachePool() {}
@@ -667,7 +667,21 @@ public:
     T* Acquire()
     {
         if (localCache.IsEmpty()) FillLocalCache();
+		usedCount.fetch_add(1);
         return localCache.Pop();
+    }
+
+	bool AcquireChunk(std::vector<T*>& chunk, size_t chunkSize)
+    {
+		for (size_t i = 0; i < chunkSize; i++)
+		{
+			if (localCache.IsEmpty()) FillLocalCache();
+			T* src = localCache.Pop();
+			if (src == nullptr) return false;
+			chunk.push_back(src);
+			usedCount.fetch_add(1);
+		}
+        return true;
     }
 
     bool Release(T* element, bool pushToGlobalPool = false)
@@ -683,7 +697,8 @@ public:
 	}
 
 	const size_t GetPoolCapacity() const {return pool.GetCapacity();} 
-	const size_t GetCurrCacheSize() const {return localCache.GetCurrSize();}
+	const size_t GetCurrPoolSize() const {return pool.GetPoolSize();}
+	const uint64_t GetUsedResourcesCount() const {return usedCount.load();}
 };
 
 

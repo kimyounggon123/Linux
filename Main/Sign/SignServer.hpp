@@ -17,9 +17,9 @@ class SignServer : public TCPServer
     bool MakeTaskWorkers() override;
 
 public:
-    SignServer(bool primateAddrFlag, uint16_t port, size_t threadPoolCount)  :
-        TCPServer(AF_INET, primateAddrFlag, port, threadPoolCount, true),
-        utils(services.taskPool, services.sessionManager, &toSendDB),
+    SignServer(bool primateAddrFlag, uint16_t port, size_t threadPoolCount, bool useHeartbeats, uint32_t timeout)  :
+        TCPServer(AF_INET, primateAddrFlag, port, threadPoolCount, useHeartbeats, timeout),
+        utils(services.taskPool, services.sessionManager, &toSendDB, services.logResources),
         dispatcher(), toSendDB(threadPoolCount, 200),
         DBconnection(AF_INET, 4000, threadPoolCount, &toSendDB, services.sendPipePool, services.taskPool) {}
     ~SignServer() = default;

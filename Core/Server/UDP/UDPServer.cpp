@@ -42,7 +42,6 @@ void UDPServer::SessionReader::Work()
         }
     }
 
-    //std::cout << "Close this server thread."<< std::endl;
 }
 
 
@@ -92,6 +91,7 @@ UDPSession* UDPServer::SessionReader::MakeSession()
     if (retval != nullptr) std::cout << "Make Client" << std::endl;
     return retval;
 }
+
 void UDPServer::SessionReader::DeleteSession(UDPSession* session)
 {
     if (session == nullptr) return;
@@ -99,6 +99,7 @@ void UDPServer::SessionReader::DeleteSession(UDPSession* session)
     else std::cout << "Delete Fail" << std::endl;
     core.sessionManager->PendDelete(session);
 }
+
 NetworkTask* UDPServer::SessionReader::MakePacketFromBuffer()
 {
     if (buffer.IsEmpty()) 
@@ -110,6 +111,7 @@ NetworkTask* UDPServer::SessionReader::MakePacketFromBuffer()
     {
         return nullptr;
     }
+    task->StartRecvPoint();
     
     Packet& pk = task->pk;
     pk.ClearBuffer();
@@ -204,6 +206,9 @@ void UDPServer::SessionWriter::Work()
             }
 
             //task.ShowTimeStamp(false);   
+            task->EndSendPoint();
+            latency->Add(task->GetTotalLatency());            
+
             core.taskPool->Release(task);
             buffer.Clear();
         }
@@ -291,7 +296,7 @@ bool UDPServer::MakeSessionWorkers()
             }
 
             writer = std::make_unique<SessionWriter>
-                (i, sock, epoll_use_this, services, udpManager); 
+                (i, sock, epoll_use_this, services, udpManager, &latency); 
             if (writer == nullptr || writer->Initialize() == false) 
             {
                 throw false;

@@ -34,7 +34,7 @@ class BasicSession
     std::atomic<uint16_t> refCount;
     
     // 하트비트 체크
-    bool heartbeatEnabled;
+    bool heartbeatEnabled; // 하트비트를 사용하는 일반 session들은 true
     std::chrono::steady_clock::time_point lastHeartbeatTime;
 
     // 삭제 플래그

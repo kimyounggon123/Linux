@@ -3,6 +3,7 @@
 
 bool SignServer::MakeTaskWorkers()
 {
+    utils.logResources = services.logResources;
     if (!dispatcher.Initialize()) return false;
     // if (!DBconnection.MakeSocket(LOCALHOST)) 
     // {

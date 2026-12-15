@@ -1,6 +1,5 @@
 #include "ObjectManager.hpp"
 
-uint32_t PlayerManager::timeOut = 30;
 bool PlayerManager::DeletePlayer(uint32_t playerID)
 {
     return players.Delete(playerID);
@@ -41,8 +40,6 @@ bool PlayerManager::PendDelete(uint32_t playerID)
 void PlayerManager::CheckPlayersLifeTime()
 {
     auto now = std::chrono::steady_clock::now();
-    const std::chrono::seconds timeoutDuration(timeOut); // n초 동안 하트비트 없으면 끊음
-
     std::vector<Player*>& tempList = players.GetObjects();
     for (auto* player : tempList)
     {

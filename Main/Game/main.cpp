@@ -5,7 +5,7 @@
 // ./gameserver
 int main()
 {
-    std::unique_ptr<GameServer> server = std::make_unique<GameServer>(false, 8080, 8);
+    std::unique_ptr<GameServer> server = std::make_unique<GameServer>(false, 8080, 8, true, 30);
 	ServerAgent* agent = new ServerAgent(std::move(server), basicResolution);
 	try
 	{

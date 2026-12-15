@@ -3,7 +3,6 @@
 
 uint32_t MAX_SEND_COUNT = 60;
 socklen_t ADDR_LEN = sizeof(sockaddr_in);
-Resolution basicResolution = {150, 40};
 
 bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
 {
@@ -24,6 +23,20 @@ bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
     isAlive = true;
     return true;
 }
+
+BaseServer::BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, 
+                        bool useHeartbeats, uint32_t timeout):
+        domain(domain), protocol(protocol), privateServerFlag(privateServerFlag), isRecvGateClose(false),
+        port(port), 
+        threadPoolCount(threadPoolCount), sock(-1), addr{},
+        sessionManager(useHeartbeats, timeout),
+        managers(),
+        taskWorkerComponent(threadPoolCount, 200, 200, 200),
+        services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), 
+        taskWorkerComponent.GetNetworkTaskPool(), taskWorkerComponent.GetBroadcastTaskPool(), &sessionManager),
+        latency(1024)
+        //dispatcher(services, ComponentConnections{db.GetConnection(), aoi.GetConnection()})
+{}
 
 bool BaseServer::MakeSocket(const char* bindAddr)
 {
@@ -157,95 +170,128 @@ void BaseServer::Stop()
 ServerAgent::ServerAgent(std::unique_ptr<BaseServer> ptr, Position resoultion): 
     isRunning(true), server(std::move(ptr)), 
     ui(resoultion, false),
-    frame(60)
+    logResources(nullptr),
+    frame(60),
+    latency(server->GetLatency()), cpuManager(server->GetCPUManager()), memoryManager(server->GetMemoryManager()),
+    framecount(0)
 {}
 ServerAgent::~ServerAgent() 
 {
 }
 
-bool ServerAgent::Initialize(const char* bindAddr)
+bool ServerAgent::Initialize(const std::string& name, const char* bindAddr)
 {   
-    if (server == nullptr || !server->Initialize(bindAddr)) return false;
+    if (server == nullptr) return false;
+
     if (!ui.Initialize()) return false;
-    ui.InsertStatic(server->GetSessionThreadCount(), server->GetProcessThreadCount(), server->GetTaskCount(), server->GetBroadcastTaskCount());
+    ui.SetServerName(name);
+    logResources = ui.GetLogResources();
+
+    server->UseLogResources(logResources);
+    if (!server->Initialize(bindAddr)) return false;
+
+    if (!latency || !cpuManager || !memoryManager) return false;
+
+    ui.UpdateWorker(server->GetSessionThreadCount(), server->GetProcessThreadCount(), server->GetTaskCount(), server->GetBroadcastTaskCount());
     ui.Start();
     return true;
 }
 
 void ServerAgent::CommandAgent()
 {
-    MessageCode msgCode = MessageCode::CommandError;
     const std::string* command = ui.GetCommand();
     if (command == nullptr) return;
 
+    uint8_t senderCode = ChangeToUCHAR(SenderCode::Command);
+
     if (*command == "exit" || *command == "quit")
     {
-        msgCode = MessageCode::TryShutdown;
+        logResources->PushLog(senderCode, "Try close this server...");
         isRunning = false;
     }
     else if (*command == "open")
     {
-        msgCode = MessageCode::OpenGate;
+        logResources->PushLog(senderCode, "Open Recv gate.");
         server->OpenRecvGate();
     }
     else if (*command == "close")
     {
-        msgCode = MessageCode::CloseGate;
+        logResources->PushLog(senderCode, "Close Recv gate.");
         server->CloseRecvGate();
     }
     else if (*command == "sessiondelete")
     {
-        ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(MessageCode::TryDisconnectAllClient));
+        ui.PushLogData(senderCode, "Try to delete all session...");
+
         server->CloseRecvGate();
         server->DeleteAllSession();
         server->OpenRecvGate();
-        msgCode = MessageCode::FinishDisconnectAllClient;
+        logResources->PushLog(senderCode, "Delete all session...");
     }
 
     else if (*command == "washpipe")
     {    
-        ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(MessageCode::TryWashPipe));
+        ui.PushLogData(senderCode, "Try to wash pipe...");
         server->CloseRecvGate();
-        //ThreadUtil::SleepMs(ThreadUtil::MilliSec * 5);
         server->WashAllPipe();
         server->OpenRecvGate();
-        msgCode = MessageCode::FinishWashPipe;
+        logResources->PushLog(senderCode, "Wash all pipe...");
     }
-
-    ui.PushLogData(ChangeToUCHAR(SenderCode::Command), ChangeToUINT(msgCode));
+    else 
+    {
+        logResources->PushLog(senderCode,  "Type other command.");
+    }
 }
 
 void ServerAgent::Run()
 {
     server->Start();
-    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), ChangeToUINT(MessageCode::Start));
-
+    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), "Start the server");
     while (isRunning)
     {
         frame.FrameStart();
-        cpuManager.RecordCPUState();
-        memoryManager.RecordMemory();
-  
-        ui.InsertVaule(
-            server->IsPrivateServer(),
-            server->GetProtocolType(),
-            server->IsRecvGateClose(),
-            server->GetSessionCount(),
-            cpuManager.GetCPUUsage(),
-            ChangeKBToMB(memoryManager.GetState().residentMemory),
-            ChangeKBToMB(memoryManager.GetState().virtualMemory),
-            ChangeKBToMB(memoryManager.GetState().peakResidentMemory),
-            debug.GetErrorCount()
-        );
+
+        if (framecount == 60)
+        {
+
+            cpuManager->RecordCPUState();
+            memoryManager->RecordMemory();
+
+            ui.UpdateServer(
+                server->GetPort(),
+                server->GetAddr(),
+                server->IsPrivateServer(),
+                server->GetProtocolType(),
+                server->IsRecvGateClose(),
+                server->GetSessionCount(),
+                debug.GetErrorCount()
+            );
             
+
+            ui.UpdateCPU(
+                cpuManager->GetCPUUsage(),
+                ChangeKBToMB(memoryManager->GetState().residentMemory),
+                ChangeKBToMB(memoryManager->GetState().virtualMemory),
+                ChangeKBToMB(memoryManager->GetState().peakResidentMemory)
+            );
+
+            ltc = latency->GetLatency();
+            ui.UpdateLatency(ltc.avg, ltc.P95, ltc.P99, ltc.Max);
+            latency->Clear();
+
+            framecount = 0;
+        }
+        
         ui.InputCommand();
         CommandAgent();
-  
+
         frame.FrameEnd();
+
+        framecount++;
         frame.WaitFix();
     }
   
     server->Stop();
-    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), ChangeToUINT(MessageCode::ShutdownComplete));
+    ui.PushLogData(ChangeToUCHAR(SenderCode::Server), "Shutdown this server.");
     ui.Stop();
 }

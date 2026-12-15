@@ -133,6 +133,8 @@ class RawDataBuffer
     uint8_t  SwapIfNeeded(uint8_t  val) { return val; }
     uint16_t SwapIfNeeded(uint16_t val) { return bigEndianFlag ? htons(val) : val; }
     uint32_t SwapIfNeeded(uint32_t val) { return bigEndianFlag ? htonl(val) : val; }
+    int16_t SwapIfNeeded(int16_t val) { return bigEndianFlag ? htons(val) : val; }
+    int32_t SwapIfNeeded(int32_t val) { return bigEndianFlag ? htonl(val) : val; }
 
     bool CanReadThisPart(const size_t readLength)
     {
@@ -178,10 +180,11 @@ public:
 
 	// num input methods
 	ERROR_CODE PushInt8(const uint8_t& src);
-    ERROR_CODE PushInt16(const uint16_t& src);
-    ERROR_CODE PushInt32(const uint32_t& src);
+    ERROR_CODE PushInt16(const int16_t& src);
+    ERROR_CODE PushInt32(const int32_t& src);
+    ERROR_CODE PushUInt16(const uint16_t& src);
+    ERROR_CODE PushUInt32(const uint32_t& src);    
 	ERROR_CODE PushFloat(const float& src);
-    
 
 	// string input methods
 	ERROR_CODE PushStringUTF8(const std::string& data);
@@ -190,8 +193,10 @@ public:
 	ERROR_CODE ReadBytes(BYTE* dest, const size_t& size);
 
 	ERROR_CODE ReadInt8(uint8_t& dest);
-    ERROR_CODE ReadInt16(uint16_t& dest);
-    ERROR_CODE ReadInt32(uint32_t& dest);
+    ERROR_CODE ReadInt16(int16_t& dest);
+    ERROR_CODE ReadInt32(int32_t& dest);
+    ERROR_CODE ReadUInt16(uint16_t& dest);
+    ERROR_CODE ReadUInt32(uint32_t& dest);
 	ERROR_CODE ReadFloat(float& dest);
 
     // string input methods
@@ -199,8 +204,10 @@ public:
 
     // Util operator
     RawDataBuffer& operator>>(uint8_t& data) { ReadInt8(data); return *this; }
-    RawDataBuffer& operator>>(uint16_t& data) { ReadInt16(data); return *this; }
-    RawDataBuffer& operator>>(uint32_t& data) { ReadInt32(data); return *this; }
+    RawDataBuffer& operator>>(int16_t& data) { ReadInt16(data); return *this; }
+    RawDataBuffer& operator>>(int32_t& data) { ReadInt32(data); return *this; }
+    RawDataBuffer& operator>>(uint16_t& data) { ReadUInt16(data); return *this; }
+    RawDataBuffer& operator>>(uint32_t& data) { ReadUInt32(data); return *this; }
     RawDataBuffer& operator>>(float& data) { ReadFloat(data); return *this; }
     RawDataBuffer& operator>>(std::string& data) { ReadStringUTF8(data); return *this; }
 

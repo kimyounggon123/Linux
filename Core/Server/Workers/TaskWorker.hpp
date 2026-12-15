@@ -59,11 +59,14 @@ protected:
 
         for (auto* task : tasks)
         {
-            task->recvPoint.EndRecording();
-
+            if (task == nullptr) 
+            {
+                continue;
+            }
+            task->EndRecvPoint();
             Packet& pk = task->pk;
             result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리             
-            
+            task->EndProcessPoint();
             if (task->nextStage == ElementStage::Send) // 일반적인 패킷 처리
             {
                 services.sendPipePool->Push(shardID, task); // Send Pool로 전송
@@ -73,8 +76,6 @@ protected:
                 debug.IncreseError();
                 services.taskPool->Release(task);
             }
-
-            task->sendPoint.StartRecording();
         }
         tasks.clear();
     }

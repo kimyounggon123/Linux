@@ -21,39 +21,28 @@ struct NetworkTask
 
     Packet pk;
 
-    Timepoint recvPoint; // recv -> process start
-    Timepoint sendPoint; // process end -> send
-    
-    NetworkTask():
-        nextStage(ElementStage::Send),
-        session(nullptr)
-    {
-        if (session != nullptr) session->RefThis();
-    }
+    Timepoint recvDuration; // recv -> process start
+    Timepoint processDuration; // process start -> end
+    Timepoint sendDuration; // process end -> send
+    Timepoint totalLatency; // recv -> send
 
-    NetworkTask(ElementStage stage, BasicSession* session, const Packet& pk):
-        nextStage(stage),
-        session(session)
-    {
-        if (session != nullptr) session->RefThis();
-        this->pk.CopyOther(pk);
-    }
+    NetworkTask();
+    NetworkTask(ElementStage stage, BasicSession* session, const Packet& pk);
+    NetworkTask(const NetworkTask& other);
 
-    NetworkTask(const NetworkTask& other):
-        nextStage(other.nextStage),
-        session(other.session)
-    {
-        if (session != nullptr) session->RefThis(); 
-        this->pk.CopyOther(other.pk);  
-    }
+    ~NetworkTask();
+    void StartTask(ElementStage stage, BasicSession* session);
+    void GoToHere(const ElementStage& next);
 
-    ~NetworkTask() 
-    {
-        if (session != nullptr) session->ReleaseThisRef();
-    }
+    void StartRecvPoint();
+    void EndRecvPoint();
+    void EndProcessPoint();
+    void EndSendPoint();
 
-    void StartTask(ElementStage stage, BasicSession* session)  { nextStage = stage; this->session = session; }
-    void GoToHere(const ElementStage& next) {nextStage = next;}
+    double GetRecvLatency();
+    double GetProcessLatency();
+    double GetSendLatency();
+    double GetTotalLatency();
 };
 
 struct BroadcastTask

@@ -13,7 +13,7 @@ class SessionManagerUDP : public SessionManager
     UDPSearcher udpMap; 
     void PendDeleteExtraProcess(BasicSession* session) override;
 public:
-    SessionManagerUDP(){}
+    SessionManagerUDP(uint32_t timeout): SessionManager(true, timeout){}
     ~SessionManagerUDP(){}
     bool AddUDPSession(std::unique_ptr<UDPSession> session_ptr);
     UDPSession* FindUDP(const Endpoint& endpoint);

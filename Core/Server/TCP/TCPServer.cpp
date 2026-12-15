@@ -156,7 +156,7 @@ void TCPServer::SessionReader::MakeSession()
     } 
 
     // int socket_fd, const ProtocolType& type, const ConnectState& state, const struct sockaddr_in& addr
-    auto new_session = std::make_unique<TCPSession>(clnt_sock, ProtocolType::TCP, ConnectState::CONNECT, clnt_addr, useHeartbeats);
+    auto new_session = std::make_unique<TCPSession>(clnt_sock, ProtocolType::TCP, ConnectState::CONNECT, clnt_addr, true);
     TCPSession* session_ptr = new_session.get();
 
     services.sessionManager->AddSessionInBasicMap(std::move(new_session));    
@@ -191,7 +191,7 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
     {
         return nullptr;
     }
-    task->recvPoint.StartRecording();
+    task->StartRecvPoint();
 
     // 현재 버퍼에 남아있는 데이터의 총 크기 계산
     // 2. 역직렬화 시도
@@ -199,7 +199,7 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
     pk.ClearBuffer();
     int rcvLen = buffer.GetCurrDataSize();
     ERROR_CODE code = pk.Deserialize(buffer.GetReadPtr(), rcvLen);
-        
+
     // 3. 역직렬화 실패 처리
     if (code != ERROR_CODE::SUCCESS) // 또는 !code (SUCCESS가 0인 경우)
     {
@@ -228,6 +228,9 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
         // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
         int PK_LENGTH = pk.GetSerializedSize();
         buffer.OnRead(PK_LENGTH);
+        
+        //std::string recved = "Recved: " + std::to_string(PK_LENGTH);
+        //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), recved);
     }
     return task;
 }
@@ -235,7 +238,6 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
 bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
 {    
     if (session == nullptr) return false;
-    
     RecvBuffer& buffer = session->GetRecvBuffer();
     NetworkTask* task = nullptr;
     while (!buffer.IsEmpty())
@@ -246,8 +248,6 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
         task->StartTask(ElementStage::Send, session);
         services.processPipePool->Push(session->GetID(), task); 
         session->UpdateHeartbeat();
-
-        //std::cout << "Task Making Success!" << std::endl;
     }  
     return true;
 }
@@ -264,6 +264,10 @@ void TCPServer::SessionWriter::Work()
         for (auto it = taskList.begin(); it != taskList.end();)
         {
             NetworkTask* task = *it;
+            if (task == nullptr) 
+            {
+                continue;
+            }
             TCPSession* session = dynamic_cast<TCPSession*>(task->session);
             Packet& pk = task->pk;
             SendBuffer& buffer = session->GetSendBuffer();
@@ -276,11 +280,15 @@ void TCPServer::SessionWriter::Work()
             bool expected = false;
             if (buffer.IsSending().compare_exchange_strong(expected, true, std::memory_order_acquire)) 
             {
-                // [성공] 내가 전송 권한을 얻었으므로 버퍼에 쓰고 발송!
-                if (pk.Serialize(buffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
-                //std::cout << "send return: " << buffer.Size() << std::endl;
+                // 버퍼 전송이 가능한 경우
+                // ERROR_CODE err = pk.Serialize(buffer.GetVector());
+                if (pk.Serialize(buffer.GetVector()) != ERROR_CODE::SUCCESS) 
+                {
+                    continue;
+                }    
 
                 int retval = write(session->GetSocket(), buffer.GetBufferToSend(), buffer.Size());
+
                 if (retval > 0)
                 {
                     if (static_cast<size_t>(retval) == buffer.Size())
@@ -292,22 +300,18 @@ void TCPServer::SessionWriter::Work()
                     {
                         buffer.PushFrontRange(retval);
                     }
-                }
-
-                task->sendPoint.EndRecording();
-
+                }   
+                    
+                task->EndSendPoint();
+                latency->Add(task->GetTotalLatency());
 
                 //std::cout << "Send complete!" <<std::endl;
                 services.taskPool->Release(task);
                 it++;
-
-                recvDebugger.AddTimepoint(task->recvPoint);
-                sendDebugger.AddTimepoint(task->sendPoint);
             } 
             else 
             {
-                // [실패] 이 세션은 지금 전송 중임. 
-                // 패킷을 그대로 다시 라우터로 돌려보내서 다음 루프 때 처리하게 만듦!
+                // 현재 전송 중일 때
                 services.sendPipePool->Push(shardID, task);
                 it = taskList.erase(it);
             }
@@ -382,7 +386,7 @@ bool TCPServer::MakeSessionWorkers()
         {
             EPOLL_DATA_REUSEPORT* epoll_pointer = epoll_unique.get();
             epoll_pointer->ChangeStyle(true);
-            reader = std::make_unique<SessionReader>(shardID, epoll_pointer, services, useHeartbeats, isRecvGateClose);
+            reader = std::make_unique<SessionReader>(shardID, epoll_pointer, services, isRecvGateClose);
             if (reader == nullptr || reader->Initialize() == false)
             {
                 throw false;
@@ -393,7 +397,7 @@ bool TCPServer::MakeSessionWorkers()
                 //sleep(1);
             }
 
-            writer = std::make_unique<SessionWriter>(shardID, epoll_pointer, services); 
+            writer = std::make_unique<SessionWriter>(shardID, epoll_pointer, services, &latency); 
             if (writer == nullptr || writer->Initialize() == false) 
             {
                 throw false;
