@@ -37,6 +37,12 @@ void LatencyStates::Clear()
     std::lock_guard<std::mutex> lock(mtx);
     if (latencies.size() == maxSize) latencies.clear();
 }
+void LatencyStates::Resize()
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    latencies.erase(latencies.begin(), latencies.begin() + (latencies.size() / 2));
+}
+
 
 DebugPage debug;
 DebugPage::DebugPage(): isDebugMode(false), ErrorCount(0) {}

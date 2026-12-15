@@ -17,7 +17,6 @@ class LatencyStates
 
     std::mutex mtx;
     std::vector<double> latencies;
-
 public:
     struct Result 
     { 
@@ -33,6 +32,7 @@ public:
     Result GetLatency();
 
     void Clear();
+    void Resize();
 };
 
 
