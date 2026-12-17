@@ -296,10 +296,10 @@ void ServerUI::UpdateCPU(double cpuUsage, double memoryUsage, double virtualMemo
 
 void ServerUI::UpdateLatency(double avg, double percent95, double percent99, double max)
 {
-    latencyAvg->content = ToString(avg, 2);
-    p95->content = ToString(percent95, 2);
-    p99->content = ToString(percent99, 2);
-    maxLatency->content = ToString(max, 2);
+    latencyAvg->content = ToString(avg, 4);
+    p95->content = ToString(percent95, 4);
+    p99->content = ToString(percent99, 4);
+    maxLatency->content = ToString(max, 4);
 }
 
 

@@ -23,7 +23,15 @@ NetworkTask::~NetworkTask()
     if (session != nullptr) session->ReleaseThisRef();
 }
 
-void NetworkTask::StartTask(ElementStage stage, BasicSession* session)  { nextStage = stage; this->session = session; }
+void NetworkTask::StartTask(ElementStage stage, BasicSession* session)  
+{ 
+    recvDuration.Reset();
+    totalLatency.Reset();
+    processDuration.Reset();
+    sendDuration.Reset();
+    
+    nextStage = stage; this->session = session;
+}
 void NetworkTask::GoToHere(const ElementStage& next) {nextStage = next;}
 
 void NetworkTask::StartRecvPoint()

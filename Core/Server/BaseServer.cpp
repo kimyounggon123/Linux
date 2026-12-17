@@ -277,7 +277,7 @@ void ServerAgent::Run()
 
             ltc = latency->GetLatency();
             ui.UpdateLatency(ltc.avg, ltc.P95, ltc.P99, ltc.Max);
-            latency->Clear();
+            latency->Resize();
 
             framecount = 0;
         }

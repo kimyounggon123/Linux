@@ -19,10 +19,19 @@ Timepoint& Timepoint::operator=(const Timepoint& other)
     startPoint = other.startPoint; endPoint = other.endPoint;
     return *this;
 }
-
+void Timepoint::Reset()
+{
+    startPoint = std::chrono::high_resolution_clock::now();
+    endPoint = std::chrono::high_resolution_clock::now();
+}
 void Timepoint::StartRecording() {startPoint = std::chrono::high_resolution_clock::now();}
 void Timepoint::EndRecording() {endPoint = std::chrono::high_resolution_clock::now();}
-std::chrono::duration<double, std::milli> Timepoint::GetDurationMs() { return endPoint - startPoint; }
+std::chrono::duration<double, std::milli> Timepoint::GetDurationMs() 
+{ 
+    auto duration = endPoint - startPoint;
+    if (duration.count() < 0.0) return std::chrono::duration<double, std::milli>(0.0);
+    return duration;
+}
 
 
 

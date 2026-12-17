@@ -3,7 +3,7 @@
 // ./signserver
 int main() {
 
-	std::unique_ptr<SignServer> server = std::make_unique<SignServer>(false, 8080, 8, true, 30);
+	std::unique_ptr<SignServer> server = std::make_unique<SignServer>(false, 8080, 8, true, 60);
 	ServerAgent* agent = new ServerAgent(std::move(server), basicResolution);
 	try
 	{

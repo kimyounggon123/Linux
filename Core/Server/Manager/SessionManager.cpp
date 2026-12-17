@@ -15,10 +15,14 @@ void SessionManager::CheckHeartBeats()
         }
 
         // [핵심] 현재 시간과 마지막 하트비트 시간 비교
+        //auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - session->GetHeartBeatTime());
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - session->GetHeartBeatTime());
         if (elapsed > timeoutDuration)
         {
+            session->SetConnectState(ConnectState::HEART_STOP);
             PendDelete(session);
+            
+            printf("[SessionManager] Heart stopped session: %d (elapsed: %ld)\n", session->GetID(), elapsed.count());
         }
         it++;
     }
@@ -37,12 +41,10 @@ void SessionManager::DeleteSessionLoop()
             uint32_t ID = session->GetID();
             if (DebugFlag) 
             {
-                //std::string banMark = session->IsBanned() ? "True" : "False";
-                //printf("[SessionManager] Erase Session %d (Banned: %s)\n", ID, banMark.c_str());
+                std::string heartstop = session->GetConnectState() == ConnectState::HEART_STOP ? "True" : "False";
             }
             DeleteSessionInBasicMap(session->GetID());
             temp.erase(it);
-            //LogTool::Log("SessionManager", "Erase ID " + std::to_string(ID));
         }
         else it++;
     }

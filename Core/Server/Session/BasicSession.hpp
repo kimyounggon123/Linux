@@ -17,7 +17,8 @@
 
 enum class ConnectorType : uint8_t { Basic, Admin, OtherServer };
 enum class ProtocolType : uint8_t {TCP, UDP, UNIX};
-enum class ConnectState : uint8_t { NONE, CONNECT, PEND_DISCONNECT, DISCONNECT };
+enum class ConnectState : uint8_t 
+{ NONE, CONNECT, PEND_DISCONNECT, HEART_STOP, DISCONNECT };
 
 using TokenValue = uint32_t;
 class BasicSession

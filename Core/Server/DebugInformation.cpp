@@ -17,19 +17,26 @@ void LatencyStates::Add(double latency)
 LatencyStates::Result LatencyStates::GetLatency()
 {
     std::lock_guard<std::mutex> lock(mtx);
+    if (latencies.empty()) return LatencyStates::Result{0.0, 0.0, 0.0, 0.0};
+    
     double total = 0.0;
     for (double emt : latencies) total += emt;
-    double avg = latencies.size() == 0 ? 0.0 : total / latencies.size();
+    double avg = total / static_cast<double>(latencies.size());
 
     std::sort(latencies.begin(), latencies.end());
 
-    size_t p95Index = static_cast<size_t>(std::ceil(latencies.size() * 0.95)) - 1;
-    size_t p99Index = static_cast<size_t>(std::ceil(latencies.size() * 0.99)) - 1;
+    size_t n = latencies.size();
+    size_t p95Index = static_cast<size_t>(std::ceil(n * 0.95)) - 1;
+    size_t p99Index = static_cast<size_t>(std::ceil(n * 0.99)) - 1;
 
-    double p95 = latencies.size() == 0 ? 0.0 : latencies[p95Index];
-    double p99 = latencies.size() == 0 ? 0.0 : latencies[p99Index];
-    double Max = latencies.size() == 0 ? 0.0 : latencies.back();
-    return LatencyStates::Result{avg, p95, p99, Max};
+    if (p95Index >= n) p95Index = n - 1;
+    if (p99Index >= n) p99Index = n - 1;
+
+    double p95 = latencies[p95Index];
+    double p99 = latencies[p99Index];
+    double maxVal = latencies.back();
+
+    return LatencyStates::Result{avg, p95, p99, maxVal};
 }
 
 void LatencyStates::Clear()
@@ -40,7 +47,7 @@ void LatencyStates::Clear()
 void LatencyStates::Resize()
 {
     std::lock_guard<std::mutex> lock(mtx);
-    latencies.erase(latencies.begin(), latencies.begin() + (latencies.size() / 2));
+    if (latencies.size() == maxSize) latencies.erase(latencies.begin(), latencies.begin() + (latencies.size() / 2));
 }
 
 

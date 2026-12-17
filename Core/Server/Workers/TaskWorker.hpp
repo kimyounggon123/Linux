@@ -65,7 +65,8 @@ protected:
             }
             task->EndRecvPoint();
             Packet& pk = task->pk;
-            result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리             
+            result = dispatcher.Dispatch(pk.GetTypeUINT(), task, utils); // 실제 패킷 로직 처리           
+            task->pk.SetResult(result);  
             task->EndProcessPoint();
             if (task->nextStage == ElementStage::Send) // 일반적인 패킷 처리
             {

@@ -20,7 +20,7 @@ protected:
     std::chrono::seconds timeoutDuration;
     virtual void PendDeleteExtraProcess(BasicSession* session) {}
 public:
-    SessionManager(bool useHeartbeat, uint32_t timeOut = 30) : useHeartbeat(useHeartbeat), timeoutDuration(timeOut), nextID(1) {}
+    SessionManager(bool useHeartbeat, uint32_t timeOut = 60) : useHeartbeat(useHeartbeat), timeoutDuration(timeOut), nextID(1) {}
     virtual ~SessionManager() 
     {
         deletedSessionList.Clear();   

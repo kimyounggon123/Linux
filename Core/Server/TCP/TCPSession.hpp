@@ -15,7 +15,6 @@ class TCPSession : public BasicSession
 
     RecvBuffer recv_buffer;
     SendBuffer send_buffer;
-
 public:
     // void*      context_data;   
     TCPSession(int socket_fd, const ProtocolType& type, const ConnectState& state, const struct sockaddr_in& addr, bool heartbeatEnabled) :

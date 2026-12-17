@@ -158,7 +158,6 @@ bool UDPServer::SessionReader::DeserializeBuffer(UDPSession* session)
     {
         task = MakePacketFromBuffer();
         if (task == nullptr) return false;
-        // 5. Process pool에게 넘김
 
         task->StartTask(ElementStage::Send, session);
         core.processPipePool->Push(session->GetID(), task); 

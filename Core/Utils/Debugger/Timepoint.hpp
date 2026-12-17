@@ -29,6 +29,7 @@ public:
     Timepoint& operator=(const Timepoint&);
     ~Timepoint() = default;
 
+    void Reset();
     void StartRecording();
     void EndRecording();
 

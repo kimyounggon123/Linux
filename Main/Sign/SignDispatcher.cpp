@@ -41,8 +41,8 @@ Packet::Result SignDispatcher::Test(NetworkTask* task, SignUtils& utils)
     int result = -1;
     ERROR_CODE err = task->pk.ReadInt32(result);
     if (!err) return Packet::Result::PACKET_DATA_POLLUTION;
-    std::string log = "pk size: " + std::to_string(task->pk.GetSerializedSize()) + " Data: " + ToString(result); 
-    utils.logResources->PushLog(ChangeToUCHAR(SenderCode::System), log, task->session->GetID());
+    //std::string log = "pk size: " + std::to_string(task->pk.GetSerializedSize()) + " Data: " + ToString(result); 
+    //utils.logResources->PushLog(ChangeToUCHAR(SenderCode::System), log, task->session->GetID());
     return Packet::Result::Success;
 }
 

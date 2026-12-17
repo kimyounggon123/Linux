@@ -20,8 +20,8 @@ void TCPServer::SessionReader::Work()
             continue;
         }
         if (event_count == -1) break;
-        //std::cout << "event count: " << event_count << std::endl;
 
+        //std::cout << "event count: " << event_count << std::endl;
         for (int i = 0; i < event_count; i++)
         {
             int current_data_fd = epoll_data->events[i].data.fd;
@@ -41,7 +41,7 @@ void TCPServer::SessionReader::Work()
                 TCPSession* session = static_cast<TCPSession*>(epoll_data->events[i].data.ptr);
                 if (session == nullptr) 
                 {
-                    std::cout << "Session is nullptr!" <<  std::endl;
+                    services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Session Error");
                     continue;
                 }
 
@@ -75,15 +75,16 @@ void TCPServer::SessionReader::Work()
 bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
 {
     //LogTool::Log("Reader Work", "start");
-
     bool retval = true;
-
     RecvBuffer& buffer = session->GetRecvBuffer();
-    if (buffer.GetVoidSpace() < Packet::MAX_SIZE) buffer.MoveDataFront();
+    if (buffer.GetVoidSpace() < Packet::MAX_SIZE) return false;
+
     int str_len = read(session->GetSocket(), buffer.GetBufferToRead(), buffer.GetVoidSpace());
     if (str_len > 0)
     {
+        session->UpdateHeartbeat();
         buffer.OnWrite(str_len);
+        //if (session->GetID() > 90) services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Make Packet", session->GetID());
         retval = DeserializeBuffer(session);
     }
 
@@ -106,21 +107,18 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
 
         if (err == EAGAIN || err == EWOULDBLOCK)
         {
-            // 현재 읽을 데이터가 없음. 연결 유지
-            return false;
+            //if (session->GetID() > 90) services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "EAGAIN / EWOULDBLOCK", session->GetID());
         }
-
-        if (err == EINTR)
+        else if (err == EINTR)
         {
+            //if (session->GetID() > 90) services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "EINTR", session->GetID());
             // 시그널로 인해 시스템 호출이 중단됨
-            return false; // 다음 이벤트에서 재시도하는 구조인 경우
         }
-
-        // 그 외의 실제 오류
-        std::cerr << "read failed: errno=" << err
-                << ", " << strerror(err) << '\n';
-
-        DeleteSession(session);
+        else 
+        {
+            std::cerr << "read failed: errno=" << err << ", " << strerror(err) << '\n';
+            DeleteSession(session);
+        }
         retval = false;
     }
     return retval;
@@ -189,6 +187,7 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
     NetworkTask* task = services.taskPool->Acquire();
     if (task == nullptr) 
     {
+        services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Task pool is empty");
         return nullptr;
     }
     task->StartRecvPoint();
@@ -210,7 +209,6 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
             // 데이터가 더 필요하므로, 남은 데이터를 버퍼 앞쪽으로 당기고 다음 recv를 기다림
             buffer.MoveDataFront();
         }
-
         else
         {
             std::cout << "ERROR: " << static_cast<uint32_t>(code) <<  std::endl;
@@ -220,14 +218,15 @@ NetworkTask* TCPServer::SessionReader::MakePacketFromBuffer(RecvBuffer& buffer)
         }
 
         services.taskPool->Release(task);
+        services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Deserialize Fail");
         return nullptr;
     }
 
     else
     {
         // 4. 성공 시 패킷 크기만큼 읽기 포인터(read_pos) 전진
-        int PK_LENGTH = pk.GetSerializedSize();
-        buffer.OnRead(PK_LENGTH);
+        //int PK_LENGTH = pk.GetSerializedSize();
+        buffer.OnRead(pk.GetSerializedSize());
         
         //std::string recved = "Recved: " + std::to_string(PK_LENGTH);
         //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), recved);
@@ -247,7 +246,6 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
 
         task->StartTask(ElementStage::Send, session);
         services.processPipePool->Push(session->GetID(), task); 
-        session->UpdateHeartbeat();
     }  
     return true;
 }
@@ -260,6 +258,7 @@ void TCPServer::SessionWriter::Work()
         {
             continue;
         }
+
         // 패킷 꺼내오기
         for (auto it = taskList.begin(); it != taskList.end();)
         {
@@ -273,7 +272,8 @@ void TCPServer::SessionWriter::Work()
             SendBuffer& buffer = session->GetSendBuffer();
             if (session == nullptr) 
             {
-                it = taskList.erase(it); // 안전하게 지우고 다음 반복자 획득
+                services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Session is null.");
+                services.taskPool->Release(task, true);
                 continue;
             }
 
@@ -284,6 +284,8 @@ void TCPServer::SessionWriter::Work()
                 // ERROR_CODE err = pk.Serialize(buffer.GetVector());
                 if (pk.Serialize(buffer.GetVector()) != ERROR_CODE::SUCCESS) 
                 {
+                    services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Serialize Fail");
+                    services.taskPool->Release(task, true);
                     continue;
                 }    
 
@@ -304,9 +306,7 @@ void TCPServer::SessionWriter::Work()
                     
                 task->EndSendPoint();
                 latency->Add(task->GetTotalLatency());
-
-                //std::cout << "Send complete!" <<std::endl;
-                services.taskPool->Release(task);
+                services.taskPool->Release(task, true);
                 it++;
             } 
             else 
