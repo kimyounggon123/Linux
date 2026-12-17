@@ -1,0 +1,14 @@
+Shared Memory
+      ↓
+Unix Domain Socket
+      ↓
+Pipe / Message Queue
+      ↓
+TCP localhost
+      ↓
+Redis
+      ↓
+DB
+      ↓
+File
+순으로 보통 빠름

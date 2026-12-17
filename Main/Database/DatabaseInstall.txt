@@ -1,0 +1,80 @@
+=== How to install MariaDB(Redis) ===
+redis의 경우 mariadb -> redis로 키워드만 교체
+(ex) mariadb-server -> redis-server
+
+
+== Install
+sudo apt update
+sudo apt install mariadb-server mariadb-client
+
+== Start services (Booting)
+sudo systemctl start mariadb
+sudo systemctl stop mariadb
+sudo systemctl restart mariadb
+sudo systemctl enable mariadb -- linux 부팅 시 자동으로 MariaDB 시작
+sudo systemctl disable mariadb -- 부팅해도 자동 시작하지 않음.
+
+(-- now 키워드 사용 시 명령어 입력 시에도 바로 해당 작업을 진행함. 원래는 재부팅해야 작업을 진행.)
+(ex) sudo systemctl enable --now mariadb
+
+== Check status
+sudo systemctl status mariadb
+
+== Connect
+sudo mariadb
+
+
+=== In MariaDB ===
+CREATE DATABASE GameDB
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'game'@'localhost' IDENTIFIED BY 'password';
+
+GRANT ALL PRIVILEGES ON GameDB.* TO 'game'@'localhost';
+
+FLUSH PRIVILEGES;
+
+mariadb -u game -p GameDB
+
+
+
+=== How to use Library === 
+sudo apt install libmariadb-dev
+
+== In CMake
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(MARIADB REQUIRED libmariadb)
+
+target_include_directories(Server PRIVATE
+    ${MARIADB_INCLUDE_DIRS}
+)
+
+target_link_libraries(Server PRIVATE
+    ${MARIADB_LIBRARIES}
+)
+
+
+== Redis Status Test
+redis-cli
+ping
+혹은 redis-cli ping
+PONG 이 나올 경우 정상.
+
+== how to change root account
+
+-- password
+ALTER USER 'root'@'localhost' IDENTIFIED BY '원하는비밀번호';
+
+FLUSH PRIVILEGES; // MariaDB가 가지고 있는 권한 정보를 다시 읽도록 하는 명령
+
+이후 mariadb -u root -p
+입력 후에 비밀번호 입력.
+
+== 해당 쿼리 입력 시 다시 sudo mariadb로 접속 가능.
+ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket;
+
+== sql file running
+sudo mariadb < Filename.sql
+            or
+mariadb -u root -p < Filename.sql
