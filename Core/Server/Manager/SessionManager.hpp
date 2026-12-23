@@ -4,9 +4,11 @@
 #include <random>
 #include "IManager.hpp"
 #include "../Session/BasicSession.hpp"
+#include "../UI/ServerUI.hpp"
 
 class SessionManager : public IManager
 {
+    LogResources* log;
     std::atomic<uint32_t> nextID;
     ThreadElementRegistry<uint32_t, BasicSession> allSessions;
     ThreadSafeContainor<BasicSession*> deletedSessionList;
@@ -17,10 +19,14 @@ class SessionManager : public IManager
     bool DeleteSessionInBasicMap(uint32_t id);
 protected:
     bool useHeartbeat;
-    std::chrono::seconds timeoutDuration;
+
+    std::chrono::milliseconds timeoutDurationMs;
     virtual void PendDeleteExtraProcess(BasicSession* session) {}
 public:
-    SessionManager(bool useHeartbeat, uint32_t timeOut = 60) : useHeartbeat(useHeartbeat), timeoutDuration(timeOut), nextID(1) {}
+    SessionManager(bool useHeartbeat, uint32_t timeOutMs = 60000):
+        log(nullptr),
+        useHeartbeat(useHeartbeat), 
+        timeoutDurationMs(timeOutMs), nextID(1) {}
     virtual ~SessionManager() 
     {
         deletedSessionList.Clear();   
@@ -38,7 +44,9 @@ public:
     void Process() override;
 
     size_t GetSessionCount() {return allSessions.GetSize();}
-    const uint64_t GetHeartbeatLimit() {return timeoutDuration.count();}
+    const uint64_t GetHeartbeatLimit() {return timeoutDurationMs.count();}
+
+    void UseUI(LogResources* log) {this->log = log;}
 };
 
 

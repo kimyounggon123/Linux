@@ -22,18 +22,18 @@ bool LogResources::PopChunk(std::vector<LogData*>& list, size_t chunkSize) {retu
 bool LogResources::IsPipeEmpty() {return pipe.IsEmpty();}
 
 
-const uint32_t logNum = 30;
+const uint32_t logNum = 2000;
 Resolution basicResolution = {180, 50};
 bool ServerUI::isDebugMode = true;
 
 ServerUI::ServerUI(const Resolution& resolution, bool showCanvas):
     canvas(resolution, showCanvas), currLogIndex(0),
     port(nullptr), IP(nullptr),
-    recvGateFlag(nullptr), protocolType(nullptr), isPublicFlag(nullptr), currClientNum(nullptr),
+    recvGateFlag(nullptr), protocolType(nullptr), currClientNum(nullptr),
     isCommandTyping(false), 
     CPUUsage(nullptr), MemoryUsage(nullptr), VirtualMemoryUsage(nullptr), PeakMemoryUsage(nullptr),    
-    SessionThreadNum(nullptr), ProcessThreadNum(nullptr), MaxTaskNum(nullptr), MaxBroadcastTaskNum(nullptr),
-    ErrorCount(nullptr),
+    SessionThreadNum(nullptr), ProcessThreadNum(nullptr), MaxTaskNum(nullptr),
+    totalEventCount(nullptr), avgEventCount(nullptr),
     commandUI(nullptr),  hasResult(false),
     latencyAvg(nullptr), p95(nullptr), p99(nullptr), maxLatency(nullptr),
     logResources(logNum, logNum)
@@ -52,6 +52,7 @@ bool ServerUI::Initialize()
 void ServerUI::SetDebugPage()
 {
     Resolution baseResolution = {canvas.GetResolution().x, canvas.GetResolution().y - 10};
+
     // Log box
     Position pos = {0,0};
     Position resolution = {baseResolution.x - 69, baseResolution.y - 2};
@@ -87,10 +88,6 @@ void ServerUI::SetDebugPage()
 
     window->CreateUI(pos, "IP: ");
     IP = window->CreateUI(resultPos, "");
-    pos += {0, gapY}; resultPos += {0, gapY};
-
-    window->CreateUI(pos, "Server State: ");
-    isPublicFlag = window->CreateUI(resultPos, "");
     pos += {0, gapY}; resultPos += {0, gapY};
 
     window->CreateUI(pos, "Protocol Type: ");
@@ -129,10 +126,13 @@ void ServerUI::SetDebugPage()
     MaxTaskNum = window->CreateUI(resultPos, "");
     pos += {0, gapY}; resultPos += {0, gapY};
 
-    window->CreateUI(pos, "Broadcast Packet: ");
-    MaxBroadcastTaskNum = window->CreateUI(resultPos, "");
+    window->CreateUI(pos, "Total event: ");
+    totalEventCount = window->CreateUI(resultPos, "");
     pos += {0, gapY}; resultPos += {0, gapY};
 
+    window->CreateUI(pos, "Avg event (sec): ");
+    avgEventCount = window->CreateUI(resultPos, "");
+    pos += {0, gapY}; resultPos += {0, gapY};
 
     // cpu state
     pos = {baseResolution.x - 70, baseResolution.y / 2};
@@ -261,15 +261,14 @@ void ServerUI::SetServerName(const std::string& name)
 }
 
 
-void ServerUI::UpdateServer(uint16_t port, const sockaddr_in& addr, bool isPrivate, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount)
+void ServerUI::UpdateServer(uint16_t port, const sockaddr_in& addr, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount)
 {
     //std::lock_guard<std::mutex> lock(flag_mtx);
     this->port->content = ToString(port);
     char ip[INET_ADDRSTRLEN]{};
     inet_ntop(AF_INET, &addr.sin_addr, ip, sizeof(ip));
     IP->content = ip;
-    
-    isPublicFlag->content = isPrivate ? "Private" : "Public";
+
     protocolType->content = type == ProtocolType::UDP ? "UDP" : "TCP";
     recvGateFlag->content = recvGateClose ? "Close" : "Open";
     currClientNum->content = std::to_string(currClient);
@@ -282,8 +281,12 @@ void ServerUI::UpdateWorker(int sessionThreads, int processThreads, int maxTask,
     //std::mutex worker_mtx;
     SessionThreadNum->content = ToString(sessionThreads);
     ProcessThreadNum->content = ToString(processThreads);
-    MaxTaskNum->content = ToString(maxTask);
-    MaxBroadcastTaskNum->content = ToString(maxBroadcastTask);
+    MaxTaskNum->content = ToString(maxTask + maxBroadcastTask);
+}
+void ServerUI::UpdateEventCount(int total, double avg)
+{
+    totalEventCount->content = ToString(total);
+    avgEventCount->content = ToString(avg, 2);
 }
 
 void ServerUI::UpdateCPU(double cpuUsage, double memoryUsage, double virtualMemory, double peakMemory)
@@ -412,13 +415,17 @@ void UISystem::SetServerName(const std::string& name)
 {
     serverUI.SetServerName(name);
 }
-void UISystem::UpdateServer(uint16_t port, const sockaddr_in& addr, bool isPrivate, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount)
+void UISystem::UpdateServer(uint16_t port, const sockaddr_in& addr, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount)
 {
-    serverUI.UpdateServer(port, addr, isPrivate, type, recvGateClose, currClient, errorCount);
+    serverUI.UpdateServer(port, addr, type, recvGateClose, currClient, errorCount);
 }
 void UISystem::UpdateWorker(int sessionThreads, int processThreads, int maxTask, int maxBroadcastTask)
 {
     serverUI.UpdateWorker(sessionThreads, processThreads, maxTask, maxBroadcastTask);
+}
+void UISystem::UpdateEventCount(int total, double avg)
+{
+    serverUI.UpdateEventCount(total, avg);
 }
 void UISystem::UpdateCPU(double cpuUsage, double memoryUsage, double virtualMemory, double peakMemory)
 {

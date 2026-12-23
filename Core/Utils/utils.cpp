@@ -14,3 +14,12 @@ std::string ToString(unsigned int value)
 {
     return std::to_string(value);
 }
+
+std::string ToString(long value)
+{
+    return std::to_string(value);
+}
+std::string ToString(unsigned long value)
+{
+    return std::to_string(value);
+}

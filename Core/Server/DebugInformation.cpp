@@ -28,7 +28,8 @@ LatencyStates::Result LatencyStates::GetLatency()
     size_t n = latencies.size();
     size_t p95Index = static_cast<size_t>(std::ceil(n * 0.95)) - 1;
     size_t p99Index = static_cast<size_t>(std::ceil(n * 0.99)) - 1;
-
+    
+    // 값이 크게 나오는 경우
     if (p95Index >= n) p95Index = n - 1;
     if (p99Index >= n) p99Index = n - 1;
 

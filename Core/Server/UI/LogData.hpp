@@ -1,7 +1,7 @@
 #ifndef LOGDATA_H
 #define LOGDATA_H
 
-#include "../../Utils/Debugger/Timepoint.hpp"
+#include "../../Utils/Debugger/TimeDebugger.hpp"
 #include "../../Utils/Debugger/Log.hpp"
 #include "../../Utils/Debugger/GUI.hpp"
 #include "../../Utils/Input/TerminalInput.hpp"

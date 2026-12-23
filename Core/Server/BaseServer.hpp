@@ -20,9 +20,21 @@
 #define MAX_EVENTS 128 // 한 번에 처리할 최대 이벤트 개수. 루프 당 유저 수가 아니라 루프 당 패킷 처리 수이다.
 
 
-extern uint32_t MAX_SEND_COUNT;
-extern socklen_t ADDR_LEN;
+extern const uint32_t MAX_SEND_COUNT;
+extern const socklen_t ADDR_LEN;
 
+class InformationInThread
+{
+    std::atomic<uint32_t> totalEventCount;
+
+public:
+    InformationInThread(): totalEventCount(0) {}
+
+    void IncreaseEventCount() {totalEventCount.fetch_add(1);}
+    uint32_t GetTotalEventCount() const {return totalEventCount.load();}
+};
+
+extern InformationInThread g_threadInfo;
 
 struct EPOLL_DATA_REUSEPORT
 {
@@ -36,6 +48,7 @@ struct EPOLL_DATA_REUSEPORT
     uint32_t event_style;
     epoll_event event;
     epoll_event events[MAX_EVENTS];
+
 
     EPOLL_DATA_REUSEPORT(bool ET_style) : 
         isAlive(false), ET_style(ET_style), epfd(-1), sock(0),
@@ -90,7 +103,7 @@ protected:
 
 public:
     BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, 
-                bool useHeartbeats, uint32_t timeout);
+                bool useHeartbeats, uint32_t timeOutMs);
     BaseServer(const BaseServer&) = delete;
     BaseServer& operator=(const BaseServer&) = delete;
     
@@ -117,7 +130,7 @@ public:
     LatencyStates* GetLatency() {return &latency;}
     CPUManager* GetCPUManager() {return &cpuManager;}
     MemoryManager* GetMemoryManager() {return &memoryManager;}
-    void UseLogResources(LogResources* ptr) {services.logResources = ptr;}
+    void UseLogResources(LogResources* ptr) {services.logResources = ptr; sessionManager.UseUI(ptr);}
 
     void WashAllPipe() {taskWorkerComponent.WashAllPipe();}
 
@@ -142,7 +155,10 @@ public:
 class ServerAgent
 {
     bool isRunning;
-    
+
+    Timepoint stopwatch;
+    uint32_t total_sec;
+
     // epoll instance
     std::unique_ptr<BaseServer> server;
 

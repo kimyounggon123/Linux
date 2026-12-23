@@ -1,8 +1,9 @@
 #include "BaseServer.hpp"
 
 
-uint32_t MAX_SEND_COUNT = 60;
-socklen_t ADDR_LEN = sizeof(sockaddr_in);
+const uint32_t MAX_SEND_COUNT = 60;
+const socklen_t ADDR_LEN = sizeof(sockaddr_in);
+InformationInThread g_threadInfo;
 
 bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
 {
@@ -25,11 +26,11 @@ bool EPOLL_DATA_REUSEPORT::Initialize(int serverSocket)
 }
 
 BaseServer::BaseServer(int domain, ProtocolType protocol, bool privateServerFlag, uint16_t port, uint32_t threadPoolCount, 
-                        bool useHeartbeats, uint32_t timeout):
+                        bool useHeartbeats, uint32_t timeOutMs):
         domain(domain), protocol(protocol), privateServerFlag(privateServerFlag), isRecvGateClose(false),
         port(port), 
         threadPoolCount(threadPoolCount), sock(-1), addr{},
-        sessionManager(useHeartbeats, timeout),
+        sessionManager(useHeartbeats, timeOutMs),
         managers(),
         taskWorkerComponent(threadPoolCount, 200, 200, 200),
         services(taskWorkerComponent.GetRequestPipePool(), taskWorkerComponent.GetResponsePipePool(), taskWorkerComponent.GetBroadcastPipePool(), 
@@ -168,7 +169,8 @@ void BaseServer::Stop()
 }
 
 ServerAgent::ServerAgent(std::unique_ptr<BaseServer> ptr, Position resoultion): 
-    isRunning(true), server(std::move(ptr)), 
+    isRunning(true), stopwatch(), total_sec(0),
+    server(std::move(ptr)), 
     ui(resoultion, false),
     logResources(nullptr),
     frame(60),
@@ -245,14 +247,21 @@ void ServerAgent::CommandAgent()
 
 void ServerAgent::Run()
 {
+    stopwatch.Reset();
     server->Start();
     ui.PushLogData(ChangeToUCHAR(SenderCode::Server), "Start the server");
+
+    int totalEventCount;
+    double avg_per_sec;
     while (isRunning)
     {
         frame.FrameStart();
 
-        if (framecount == 60)
+        stopwatch.EndRecording();
+
+        if (stopwatch.GetDurationMs() > 1s)
         {
+            total_sec++;
 
             cpuManager->RecordCPUState();
             memoryManager->RecordMemory();
@@ -260,14 +269,12 @@ void ServerAgent::Run()
             ui.UpdateServer(
                 server->GetPort(),
                 server->GetAddr(),
-                server->IsPrivateServer(),
                 server->GetProtocolType(),
                 server->IsRecvGateClose(),
                 server->GetSessionCount(),
                 debug.GetErrorCount()
             );
             
-
             ui.UpdateCPU(
                 cpuManager->GetCPUUsage(),
                 ChangeKBToMB(memoryManager->GetState().residentMemory),
@@ -275,11 +282,19 @@ void ServerAgent::Run()
                 ChangeKBToMB(memoryManager->GetState().peakResidentMemory)
             );
 
+            
+            totalEventCount = g_threadInfo.GetTotalEventCount();
+            avg_per_sec = (total_sec > 0) ? static_cast<double>(totalEventCount) / total_sec : 0.0;
+            ui.UpdateEventCount(totalEventCount, avg_per_sec);
+  
+
             ltc = latency->GetLatency();
             ui.UpdateLatency(ltc.avg, ltc.P95, ltc.P99, ltc.Max);
             latency->Resize();
 
             framecount = 0;
+
+            stopwatch.Reset();
         }
         
         ui.InputCommand();

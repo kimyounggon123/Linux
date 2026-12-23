@@ -3,7 +3,7 @@
 
 #include "Packet/Packet.hpp"
 #include "Session/BasicSession.hpp"
-#include "../Utils/Debugger/Timepoint.hpp"
+#include "../Utils/Time/Frame.hpp"
 
 enum class ElementStage : uint8_t
 {
@@ -43,6 +43,12 @@ struct NetworkTask
     double GetProcessLatency();
     double GetSendLatency();
     double GetTotalLatency();
+
+    // Timepoint debugging
+    const unsigned long GetRecvStart() const {return recvDuration.GetStart();}
+    const unsigned long GetRecvEnd() const {return recvDuration.GetEnd();}
+    const unsigned long GetSendStart() const {return sendDuration.GetStart();}
+    const unsigned long GetSendEnd() const {return sendDuration.GetEnd();}
 };
 
 struct BroadcastTask

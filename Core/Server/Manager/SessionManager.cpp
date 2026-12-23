@@ -1,7 +1,10 @@
 #include "SessionManager.hpp"
+
 void SessionManager::CheckHeartBeats()
-{
-    auto now = std::chrono::steady_clock::now();
+{  
+    //auto now = std::chrono::steady_clock::now();
+    const uint64_t nowTicks  = Clock::now().time_since_epoch().count();
+
     std::vector<BasicSession*>& tempSessions = allSessions.GetObjects();
     for (auto it = tempSessions.begin(); it != tempSessions.end();)
     {
@@ -16,13 +19,20 @@ void SessionManager::CheckHeartBeats()
 
         // [핵심] 현재 시간과 마지막 하트비트 시간 비교
         //auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - session->GetHeartBeatTime());
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - session->GetHeartBeatTime());
-        if (elapsed > timeoutDuration)
+        const uint64_t lastTicks = session->GetHeartBeatTime(); // atomic load(acquire)
+        const auto elapsed = Clock::duration(nowTicks - lastTicks);
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
+        if (elapsedMs.count() > 20000)
+        {
+            std::string elapsedMsStr = ToString(elapsedMs.count());
+            log->PushLog(ChangeToUCHAR(SenderCode::Server), "heartbeat: " + elapsedMsStr, session->GetID());   
+        }
+        if (elapsedMs > timeoutDurationMs)
         {
             session->SetConnectState(ConnectState::HEART_STOP);
             PendDelete(session);
             
-            printf("[SessionManager] Heart stopped session: %d (elapsed: %ld)\n", session->GetID(), elapsed.count());
+            printf("[SessionManager] Heart stopped session: %d (elapsed: %ld) (base: %ld)\n", session->GetID(), elapsedMs.count(), timeoutDurationMs.count());
         }
         it++;
     }

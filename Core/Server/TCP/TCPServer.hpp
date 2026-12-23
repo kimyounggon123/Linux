@@ -5,7 +5,6 @@
 #include "../BaseServer.hpp"
 #include "TCPSession.hpp"
 
-
 class TCPServer : public BaseServer
 {
 protected:
@@ -76,8 +75,8 @@ protected:
     bool MakeSessionWorkers() override;
     // bool MakeTaskWorkers() override {return true;}
 public:
-    TCPServer(int domain, bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats, uint32_t timeout): 
-        BaseServer(domain, ProtocolType::TCP, primateServerFlag, port, threadPoolCount, useHeartbeats, timeout) {}
+    TCPServer(int domain, bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats, uint32_t timeOutMs): 
+        BaseServer(domain, ProtocolType::TCP, primateServerFlag, port, threadPoolCount, useHeartbeats, timeOutMs) {}
     ~TCPServer() {}
 };
 

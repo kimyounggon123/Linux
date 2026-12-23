@@ -2,7 +2,7 @@
 #define SERVERUI_H
 
 #include "LogData.hpp"
-#include "../../Utils/Frames/Frame.hpp"
+#include "../../Utils/Time/Frame.hpp"
 #include "../../Utils/utils.h"
 
 
@@ -46,7 +46,6 @@ class ServerUI
     Window::UI* serverName;
     Window::UI* port;
     Window::UI* IP;
-    Window::UI* isPublicFlag;
     Window::UI* protocolType;
     Window::UI* recvGateFlag;
     Window::UI* currClientNum;
@@ -63,9 +62,11 @@ class ServerUI
     Window::UI* SessionThreadNum;
     Window::UI* ProcessThreadNum;
     Window::UI* MaxTaskNum;
-    Window::UI* MaxBroadcastTaskNum;
+    Window::UI* totalEventCount;
+    Window::UI* avgEventCount;
 
     // latency state
+    Window::UI* Runtime;
     Window::UI* latencyAvg;
     Window::UI* p95;
     Window::UI* p99;
@@ -101,8 +102,9 @@ public:
     void AddLog(const std::string& sender, const std::string& content, uint32_t clientID);
 
     void SetServerName(const std::string& name);
-    void UpdateServer(uint16_t port, const sockaddr_in& addr, bool isPrivate, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount);
+    void UpdateServer(uint16_t port, const sockaddr_in& addr, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount);
     void UpdateWorker(int sessionThreads, int processThreads, int maxTask, int maxBroadcastTask);
+    void UpdateEventCount(int total, double avg);
     void UpdateCPU(double cpuUsage, double memoryUsage, double virtualMemory, double peakMemory);
     void UpdateLatency(double avg, double percent95, double percent99, double max);
 
@@ -135,8 +137,9 @@ public:
     bool Initialize() override;
 
     void SetServerName(const std::string& name);
-    void UpdateServer(uint16_t port, const sockaddr_in& addr, bool isPrivate, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount);
+    void UpdateServer(uint16_t port, const sockaddr_in& addr, const ProtocolType type, bool recvGateClose, uint32_t currClient, int errorCount);
     void UpdateWorker(int sessionThreads, int processThreads, int maxTask, int maxBroadcastTask);
+    void UpdateEventCount(int total, double avg);
     void UpdateCPU(double cpuUsage, double memoryUsage, double virtualMemory, double peakMemory);
     void UpdateLatency(double avg, double percent95, double percent99, double max);
     

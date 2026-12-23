@@ -96,9 +96,9 @@ class UDPServer : public BaseServer
     // bool MakeTaskWorkers() override {return true;}
 
 public:
-    UDPServer(int domain,  bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats, uint32_t timeout): 
-        BaseServer(domain, ProtocolType::UDP, primateServerFlag, port, threadPoolCount, useHeartbeats, timeout), 
-        udpManager(timeout),
+    UDPServer(int domain,  bool primateServerFlag, uint16_t port, uint32_t threadPoolCount, bool useHeartbeats, uint32_t timeOutMs): 
+        BaseServer(domain, ProtocolType::UDP, primateServerFlag, port, threadPoolCount, useHeartbeats, timeOutMs), 
+        udpManager(timeOutMs),
         epoll_use_this(nullptr)
     {}
 

@@ -17,10 +17,10 @@
 
 enum class ConnectorType : uint8_t { Basic, Admin, OtherServer };
 enum class ProtocolType : uint8_t {TCP, UDP, UNIX};
-enum class ConnectState : uint8_t 
-{ NONE, CONNECT, PEND_DISCONNECT, HEART_STOP, DISCONNECT };
+enum class ConnectState : uint8_t { NONE, CONNECT, PEND_DISCONNECT, HEART_STOP, DISCONNECT };
 
 using TokenValue = uint32_t;
+using Heartbeats = std::chrono::steady_clock::time_point;
 class BasicSession
 {
     static constexpr uint8_t MaxBanCount = 5;
@@ -36,8 +36,8 @@ class BasicSession
     
     // 하트비트 체크
     bool heartbeatEnabled; // 하트비트를 사용하는 일반 session들은 true
-    std::chrono::steady_clock::time_point lastHeartbeatTime;
-
+    //std::atomic<Heartbeats> lastHeartbeatTime;
+    std::atomic<int64_t> lastHeartbeatTicks;
     // 삭제 플래그
     bool isPendingDelete; 
     std::atomic<uint8_t> banCount;
@@ -52,32 +52,33 @@ public:
     virtual ~BasicSession();
 
     // Getter , Setter
-    const uint32_t GetID() const {return ID;}
-    void SetID(const uint32_t& other) {ID = other;} 
+    const uint32_t GetID() const;
+    void SetID(const uint32_t& other);
 
-    const sockaddr_in& GetAddr() const {return addr;}
-    void SetAddr(const sockaddr_in& addr) {this->addr = addr;}
+    const sockaddr_in& GetAddr() const;
+    void SetAddr(const sockaddr_in& addr);
     
-    const uint16_t GetRefCount() const {return refCount.load();}
-    void RefThis() {refCount.fetch_add(1);}
-    void ReleaseThisRef() {refCount.fetch_add(-1);} 
+    // Reference count 
+    const uint16_t GetRefCount() const;
+    void RefThis();
+    void ReleaseThisRef();
 
-    bool IsHeartbeatEnabled() {return heartbeatEnabled;}
-    void UpdateHeartbeat() { lastHeartbeatTime = std::chrono::steady_clock::now(); }
-    const std::chrono::steady_clock::time_point GetHeartBeatTime() const {return lastHeartbeatTime;}
+    // heartbeats
+    bool IsHeartbeatEnabled(); // heartbeats 사용 객체인가?
+    void UpdateHeartbeat();
+    const uint64_t GetHeartBeatTime() const;
 
-    const bool IsPendDelete() const {return isPendingDelete;}
-    void PendDeleting() {isPendingDelete = true;}
+    // delete pending
+    const bool IsPendDelete() const;
+    void PendDeleting();
 
-    const ProtocolType GetProtocolType() const {return protocolType;}
-    const ConnectState GetConnectState() const {return currConnectState;}
-    void SetConnectState(const ConnectState& changeThis) {currConnectState = changeThis;}
+    const ProtocolType GetProtocolType() const;
+    const ConnectState GetConnectState() const;
+    void SetConnectState(const ConnectState& changeThis);
 
-    bool IsBanned() const {return banCount.load() == MaxBanCount;}
-    void IncreaseBanCount() 
-    {
-        if (IsBanned()) return;
-        banCount.fetch_add(1);
-    }
+
+    // ban
+    bool IsBanned() const;
+    void IncreaseBanCount();
 }; 
 #endif

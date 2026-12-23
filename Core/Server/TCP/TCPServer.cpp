@@ -1,8 +1,13 @@
 #include "TCPServer.hpp"
 
+
 void TCPServer::SessionReader::Work()
 {
+    //auto start = Clock::now();
+    //auto end = Clock::now();
     //std::cout << "Worker Thread [" << std::this_thread::get_id() << "] Start!" << std::endl;
+
+    //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Start Thread" , shardID + 1);
     while (isRunning)
     {
         if (isRecvGateClose == true)
@@ -11,17 +16,18 @@ void TCPServer::SessionReader::Work()
             continue;
         }
 
-        // 3. 이벤트 발생 대기 (무한 대기)
         // event_count = 데이터를 보낸 사람 수
-        int event_count = epoll_wait(epoll_data->epfd, epoll_data->events, MAX_EVENTS, ThreadUtil::Sec);
+        
+        //start = Clock::now();
+        int event_count = epoll_wait(epoll_data->epfd, epoll_data->events, MAX_EVENTS, ThreadUtil::MilliSec);
         if (event_count == 0) 
         {
             //std::cout << "cannot found session in reader" << std::endl;
             continue;
         }
         if (event_count == -1) break;
-
-        //std::cout << "event count: " << event_count << std::endl;
+        g_threadInfo.IncreaseEventCount();
+        //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Events: " + ToString(event_count) , shardID + 1);
         for (int i = 0; i < event_count; i++)
         {
             int current_data_fd = epoll_data->events[i].data.fd;
@@ -50,9 +56,7 @@ void TCPServer::SessionReader::Work()
                     DeleteSession(session);
                     continue;
                 }
-
                 if (session->IsPendDelete()) continue;
-
                 // 1. ET Style
                 if (epoll_data->ET_style == true)
                 {
@@ -68,6 +72,10 @@ void TCPServer::SessionReader::Work()
                 }       
             }
         }
+        //end = Clock::now();
+        //const auto elapsedMs = std::chrono::duration<double, std::milli>(end - start);
+        //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Loop duration: " + ToString(elapsedMs.count(), 5), shardID);
+
     }
     //std::cout << "Close this server thread. "<< shardID << std::endl;
 }
@@ -84,7 +92,8 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
     {
         session->UpdateHeartbeat();
         buffer.OnWrite(str_len);
-        //if (session->GetID() > 90) services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Make Packet", session->GetID());
+        //int recvbufLen = buffer.GetCurrDataSize();
+        //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Make Packet", session->GetID());
         retval = DeserializeBuffer(session);
     }
 
@@ -94,6 +103,7 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
         //std::cout << "errno: " << errno << "(buffer space)" << buffer.GetVoidSpace() << std::endl;
         if (buffer.GetVoidSpace() != 0)  // client close her exe
         {
+            //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Delete Client buffer is 0", session->GetID());
             DeleteSession(session);
         }
         else session->IncreaseBanCount(); // session buffer is full
@@ -104,10 +114,9 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
     {
         // str_len == -1
         const int err = errno;
-
         if (err == EAGAIN || err == EWOULDBLOCK)
         {
-            //if (session->GetID() > 90) services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "EAGAIN / EWOULDBLOCK", session->GetID());
+
         }
         else if (err == EINTR)
         {
@@ -121,6 +130,7 @@ bool TCPServer::SessionReader::ReadLogic(TCPSession* session)
         }
         retval = false;
     }
+
     return retval;
 }
 
@@ -166,16 +176,19 @@ void TCPServer::SessionReader::MakeSession()
     ev.data.ptr = session_ptr;
     if (epoll_ctl(epoll_data->epfd, EPOLL_CTL_ADD, clnt_sock, &ev) == -1)
     {
-        perror("epoll_ctl");
+        std::string msg = "epoll_ctl " + ToString(session_ptr->GetID());
+        perror(msg.c_str());
         session_ptr->ReleaseThisRef();
         services.sessionManager->PendDelete(session_ptr);
         return;
     }
+    //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "New Client", session_ptr->GetID());
     //std::cout << "New client connected(socket_id): " << clnt_sock <<  std::endl;
 }
 
 void TCPServer::SessionReader::DeleteSession(TCPSession* session)
 {
+    //services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "Delete Client", session->GetID());
     epoll_ctl(epoll_data->epfd, EPOLL_CTL_DEL, session->GetSocket(), NULL);
     //std::cout << "Client disconnected: " << session->GetSocket() << std::endl;
     session->ReleaseThisRef(); // 해당 서버가 이제 참조를 그만 둠.
@@ -239,6 +252,7 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
     if (session == nullptr) return false;
     RecvBuffer& buffer = session->GetRecvBuffer();
     NetworkTask* task = nullptr;
+
     while (!buffer.IsEmpty())
     {
         task = MakePacketFromBuffer(buffer);
@@ -247,6 +261,7 @@ bool TCPServer::SessionReader::DeserializeBuffer(TCPSession* session)
         task->StartTask(ElementStage::Send, session);
         services.processPipePool->Push(session->GetID(), task); 
     }  
+
     return true;
 }
 
@@ -305,12 +320,30 @@ void TCPServer::SessionWriter::Work()
                 }   
                     
                 task->EndSendPoint();
+                if (task->GetTotalLatency() > 2000.0) 
+                {
+                    // start_tp, end_tp가 각각 몇 초인지 비교
+                    auto recvL    = task->GetRecvLatency();
+                    auto processL = task->GetProcessLatency();
+                    auto sendL    = task->GetSendLatency(); // send에서 엄청나게 밀림
+                    auto totalL   = task->GetTotalLatency();
+                    std::string temp = "Latencies: " + ToString(recvL, 2) + '/'  + ToString(processL, 2) + '/'  + ToString(sendL, 2) + '/'  + ToString(totalL, 2);
+                    services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), temp, session->GetID());
+
+                    // unsigned long recvStart = task->GetRecvStart();
+                    // unsigned long recvEnd = task->GetRecvEnd();
+                    // unsigned long sendStart = task->GetSendStart();
+                    // unsigned long sendEnd = task->GetSendEnd();
+                    // std::string temp = "Recv / Send: " + ToString(recvStart) + '/'  + ToString(recvEnd) + '/'  + ToString(sendStart) + '/'  + ToString(sendEnd);
+                    // services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), temp, session->GetID());
+                }
                 latency->Add(task->GetTotalLatency());
                 services.taskPool->Release(task, true);
                 it++;
             } 
             else 
             {
+                services.logResources->PushLog(ChangeToUCHAR(SenderCode::Server), "return to pipe", session->GetID());
                 // 현재 전송 중일 때
                 services.sendPipePool->Push(shardID, task);
                 it = taskList.erase(it);
@@ -337,8 +370,11 @@ void TCPServer::Broadcaster::Work()
 
             // serialize
             Packet& pk = broadcastTask->pk;
-            if (pk.Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) continue;
-
+            if (pk.Serialize(broadcastBuffer.GetVector()) != ERROR_CODE::SUCCESS) 
+            {
+                services.broadPool->Release(broadcastTask);
+                continue;
+            }
             // 리스트에 있는 세션들에게 전송
             for (uint32_t sessionID : broadcastTask->sessionIDList)
             {

@@ -51,4 +51,7 @@ constexpr T ChangeToEnumClass(const uint32_t toChange)
 std::string ToString(double value, int undercount);
 std::string ToString(int value);
 std::string ToString(unsigned int value);
+
+std::string ToString(long value);
+std::string ToString(unsigned long value);
 #endif

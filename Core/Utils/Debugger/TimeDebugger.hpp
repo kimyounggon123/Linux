@@ -1,43 +1,9 @@
-#ifndef TIMEPOINT_H
-#define TIMEPOINT_H
+#ifndef TIMEDEBUGGER_H
+#define TIMEDEBUGGER_H
 
-#include <chrono>
-#include <iomanip>
-#include <ctime>
-
-class Timepoint
-{
-public:
-
-    enum class Type : uint8_t
-    {
-        Normal,
-        RECV__PROCESS,
-        PROCESS_START__PROCESS_END,
-        PROCESS__SEND,
-        LAST_DUMMY
-    };
-
-private:
-    Type type;
-    std::chrono::time_point<std::chrono::high_resolution_clock> startPoint;
-    std::chrono::time_point<std::chrono::high_resolution_clock> endPoint;
-public:
-    Timepoint();
-    Timepoint(Type type);
-    Timepoint(const Timepoint& other);
-    Timepoint& operator=(const Timepoint&);
-    ~Timepoint() = default;
-
-    void Reset();
-    void StartRecording();
-    void EndRecording();
-
-    std::chrono::duration<double, std::milli> GetDurationMs();
-};
-
-
+#include "../Time/Frame.hpp"
 #include <vector>
+
 class TimeDebugger
 {
     uint32_t capacity;
@@ -56,6 +22,8 @@ public:
     Timepoint GetLatest();
 
 
+
+    
     static std::ostringstream GetTimeSTR()
     {
         std::time_t now = std::time(nullptr);
